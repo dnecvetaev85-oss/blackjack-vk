@@ -1,0 +1,3224 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Blackjack</title>
+  <script src="https://unpkg.com/@vkontakte/vk-bridge/dist/browser.min.js"></script>
+  <style>
+    :root {
+      --bg-outer: #0b1116;
+      --felt-center: #145a3a;
+      --felt-edge: #0b3321;
+      --gold: #eab308;
+      --gold-soft: rgba(234, 179, 8, 0.25);
+      --panel-bg: rgba(15, 23, 30, 0.88);
+      --border-subtle: rgba(255, 255, 255, 0.12);
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --win: #22c55e;
+      --lose: #ef4444;
+      --push: #f59e0b;
+      --card-bg: #ffffff;
+      --card-red: #dc2626;
+      --card-black: #0f172a;
+      --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
+    /* Table Themes (10 variants) */
+    body.theme-blue { --felt-center: #164e78; --felt-edge: #0b2942; }
+    body.theme-slate { --felt-center: #334155; --felt-edge: #1e293b; }
+    body.theme-ruby { --felt-center: #78162a; --felt-edge: #3d0914; }
+    body.theme-amethyst { --felt-center: #4c1d95; --felt-edge: #2e1065; }
+    body.theme-bronze { --felt-center: #78350f; --felt-edge: #451a03; }
+    body.theme-cyber { --felt-center: #065f46; --felt-edge: #022c22; }
+    body.theme-abyss { --felt-center: #0e7490; --felt-edge: #083344; }
+    body.theme-imperial { --felt-center: #701a75; --felt-edge: #3b0764; }
+    body.theme-obsidian { --felt-center: #1f242d; --felt-edge: #0d1015; }
+
+    .rarity-tag {
+      display: inline-block; font-size: 0.65rem; font-weight: 700; padding: 1px 6px;
+      border-radius: 999px; margin-left: 4px; vertical-align: middle;
+    }
+    .rarity-common { background: rgba(148,163,184,0.2); color: #cbd5e1; }
+    .rarity-rare { background: rgba(56,189,248,0.2); color: #7dd3fc; }
+    .rarity-epic { background: rgba(168,85,247,0.22); color: #d8b4fe; }
+    .rarity-legendary { background: rgba(234,179,8,0.24); color: #fde047; }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font);
+      background: var(--bg-outer);
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+      user-select: none;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 16px;
+      background: rgba(11, 17, 22, 0.95);
+      border-bottom: 1px solid var(--border-subtle);
+      z-index: 20;
+    }
+
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon {
+      width: 34px; height: 34px; border-radius: 8px;
+      background: linear-gradient(135deg, #166534, #0f3d24);
+      border: 1px solid var(--gold);
+      display: grid; place-items: center; font-size: 18px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+    }
+    .brand h1 { font-size: 1.05rem; font-weight: 700; letter-spacing: 0.02em; }
+    .brand span { font-size: 0.72rem; color: #4ade80; display: block; font-weight: 500; }
+
+    .header-controls {
+      display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+    }
+
+    .stat-pill {
+      display: flex; align-items: center; gap: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border-subtle);
+      padding: 6px 12px; border-radius: 999px;
+      font-size: 0.85rem; font-weight: 600;
+    }
+    .stat-pill .val { color: var(--gold); font-variant-numeric: tabular-nums; }
+    .stat-pill .rtp-val { color: #38bdf8; font-variant-numeric: tabular-nums; }
+
+    .btn-icon {
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-main);
+      padding: 6px 11px; border-radius: 8px;
+      font-size: 0.82rem; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .btn-icon:hover { background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.28); }
+    .btn-icon.active { background: rgba(234, 179, 8, 0.18); border-color: var(--gold); color: #fde047; }
+    .btn-icon.shop-btn {
+      background: linear-gradient(135deg, rgba(234, 179, 8, 0.25), rgba(202, 138, 4, 0.18));
+      border-color: rgba(234, 179, 8, 0.6);
+      color: #fef08a;
+    }
+
+    /* Casino Table */
+    main {
+      flex: 1; display: flex; flex-direction: column;
+      padding: 12px; max-width: 1240px; width: 100%; margin: 0 auto; gap: 12px;
+    }
+
+    .table-felt {
+      flex: 1;
+      background: radial-gradient(ellipse at 50% 35%, var(--felt-center) 0%, var(--felt-edge) 100%);
+      border: 6px solid #2b1d12;
+      box-shadow:
+        inset 0 0 0 2px var(--gold-soft),
+        inset 0 0 60px rgba(0, 0, 0, 0.55),
+        0 12px 32px rgba(0, 0, 0, 0.6);
+      border-radius: 28px;
+      padding: 16px;
+      display: flex; flex-direction: column; justify-content: space-between;
+      gap: 14px; position: relative; min-height: 490px;
+      transition: background 0.35s ease;
+    }
+
+    .shoe-badge {
+      position: absolute; top: 12px; right: 14px;
+      background: rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 4px 10px; border-radius: 999px;
+      font-size: 0.72rem; color: var(--text-muted);
+      display: flex; align-items: center; gap: 6px;
+    }
+    .shoe-badge strong { color: var(--text-main); }
+
+    .perks-badge {
+      position: absolute; top: 12px; left: 14px;
+      display: flex; flex-wrap: wrap; gap: 6px;
+    }
+    .perk-chip {
+      background: rgba(109, 40, 217, 0.35);
+      border: 1px solid rgba(167, 139, 250, 0.6);
+      color: #ede9fe;
+      padding: 3px 9px; border-radius: 999px;
+      font-size: 0.72rem; font-weight: 700;
+    }
+
+    /* Dealer Zone */
+    .dealer-zone {
+      display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 4px;
+    }
+    .zone-label {
+      font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.1em;
+      color: rgba(255, 255, 255, 0.75); font-weight: 700;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .score-badge {
+      background: rgba(0, 0, 0, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #fff; padding: 2px 9px; border-radius: 999px;
+      font-size: 0.78rem; font-weight: 700; font-variant-numeric: tabular-nums;
+    }
+    .score-badge.bj { background: rgba(234, 179, 8, 0.25); border-color: var(--gold); color: #fde047; }
+    .score-badge.bust { background: rgba(239, 68, 68, 0.28); border-color: var(--lose); color: #fca5a5; }
+
+    /* Cards */
+    .cards-row {
+      display: flex; justify-content: center; align-items: center;
+      min-height: 98px; padding: 4px;
+    }
+    .card {
+      width: 68px; height: 96px; background: var(--card-bg);
+      border-radius: 8px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+      border: 1px solid #cbd5e1;
+      display: flex; flex-direction: column; justify-content: space-between;
+      padding: 5px 6px; position: relative; margin-left: -22px;
+      transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.5s ease, box-shadow 0.4s ease;
+      will-change: transform, opacity;
+    }
+    .card.card-enter {
+      animation: dealIn 0.85s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .card:first-child { margin-left: 0; }
+    .card:hover { transform: translateY(-4px); z-index: 5; }
+    .card.red { color: var(--card-red); }
+    .card.black { color: var(--card-black); }
+    .card-corner {
+      display: flex; flex-direction: column; align-items: center;
+      line-height: 1; font-weight: 800; font-size: 0.85rem; width: fit-content;
+    }
+    .card-corner.bottom { align-self: flex-end; transform: rotate(180deg); }
+    .card-center {
+      position: absolute; inset: 0; display: grid; place-items: center;
+      font-size: 1.7rem; pointer-events: none;
+    }
+    .card.back {
+      background: linear-gradient(135deg, #1e3a8a 25%, #1d4ed8 50%, #1e3a8a 75%);
+      border: 2px solid #ffffff; padding: 4px;
+    }
+    body.cardback-emerald .card.back { background: linear-gradient(135deg, #065f46 25%, #10b981 50%, #065f46 75%); }
+    body.cardback-crimson .card.back { background: linear-gradient(135deg, #7f1d1d 25%, #b91c1c 50%, #7f1d1d 75%); }
+    body.cardback-violet .card.back { background: linear-gradient(135deg, #4c1d95 25%, #7c3aed 50%, #4c1d95 75%); }
+    body.cardback-silver .card.back { background: linear-gradient(135deg, #334155 25%, #64748b 50%, #334155 75%); border-color: #e2e8f0; }
+    body.cardback-ocean .card.back { background: linear-gradient(135deg, #0e7490 25%, #06b6d4 50%, #0e7490 75%); }
+    body.cardback-cyber .card.back { background: linear-gradient(135deg, #022c22 25%, #059669 50%, #0f172a 75%); border-color: #34d399; }
+    body.cardback-dragon .card.back { background: linear-gradient(135deg, #450a0a 25%, #dc2626 50%, #1e1b4b 75%); border-color: #f87171; }
+    body.cardback-gold .card.back { background: linear-gradient(135deg, #422006 25%, #a16207 50%, #422006 75%); border-color: #fde047; }
+    body.cardback-diamond .card.back { background: linear-gradient(135deg, #1e1b4b 25%, #3b82f6 50%, #312e81 75%); border-color: #93c5fd; }
+    .card.back::after {
+      content: ""; width: 100%; height: 100%; border-radius: 4px;
+      border: 1px dashed rgba(255, 255, 255, 0.5);
+      background-image: repeating-linear-gradient(
+        45deg, rgba(255, 255, 255, 0.08) 0px, rgba(255, 255, 255, 0.08) 4px,
+        transparent 4px, transparent 8px
+      );
+    }
+
+    @keyframes dealIn {
+      0% { opacity: 0; transform: translateY(-54px) scale(0.82) rotate(-5deg); }
+      60% { opacity: 1; }
+      100% { opacity: 1; transform: translateY(0) scale(1) rotate(0deg); }
+    }
+
+    @keyframes dealerDealPulse {
+      0% { transform: scale(1) translateY(0); box-shadow: 0 0 0 0 rgba(234, 179, 8, 0.45); }
+      45% { transform: scale(1.08) translateY(3px); box-shadow: 0 0 18px 4px rgba(234, 179, 8, 0.45); }
+      100% { transform: scale(1) translateY(0); box-shadow: 0 0 0 0 rgba(234, 179, 8, 0); }
+    }
+
+    .dealer-avatar-ring {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      overflow: hidden;
+      border: 2px solid var(--gold);
+      background: #0f172a;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+      transition: transform 0.35s ease, box-shadow 0.35s ease;
+    }
+    .dealer-avatar-ring.dealing {
+      animation: dealerDealPulse 0.75s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .score-badge, .outcome-pill, .btn-action, .hand-box {
+      transition: all 0.38s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .bet-timer-wrap {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      align-self: center;
+      background: rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(234, 179, 8, 0.4);
+      border-radius: 999px;
+      padding: 5px 14px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #fde047;
+    }
+    .bet-timer-wrap:not(.visible) { display: none !important; }
+    .bet-timer-wrap.visible { display: inline-flex; }
+    .bet-timer-bar {
+      width: 110px;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bet-timer-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #eab308, #22c55e);
+      width: 100%;
+      transition: width 0.92s linear, background 0.4s ease;
+    }
+
+    .table-banner {
+      text-align: center; padding: 6px 14px; border-radius: 999px;
+      background: rgba(0, 0, 0, 0.42); border: 1px solid rgba(255, 255, 255, 0.14);
+      font-size: 0.88rem; font-weight: 600; color: #e2e8f0;
+      align-self: center; max-width: 92%;
+    }
+
+    /* Seats & Avatars */
+    .seats-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px; align-items: stretch;
+    }
+    .seat {
+      background: rgba(0, 0, 0, 0.28);
+      border: 1.5px solid rgba(255, 255, 255, 0.12);
+      border-radius: 16px; padding: 10px 12px;
+      display: flex; flex-direction: column; align-items: center; gap: 8px;
+      transition: border-color 0.4s ease, box-shadow 0.4s ease, background 0.4s ease;
+      position: relative;
+    }
+    .seat.player-seat { background: rgba(0, 0, 0, 0.38); border-color: rgba(234, 179, 8, 0.35); }
+    .seat.active-turn {
+      border-color: var(--gold);
+      box-shadow: 0 0 0 2px rgba(234, 179, 8, 0.25), 0 0 20px rgba(234, 179, 8, 0.25);
+      background: rgba(0, 0, 0, 0.46);
+    }
+
+    .seat-header {
+      width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.82rem;
+    }
+    .seat-identity { display: flex; align-items: center; gap: 8px; }
+    .avatar-ring {
+      width: 40px; height: 40px; border-radius: 50%;
+      overflow: hidden; flex-shrink: 0;
+      border: 2px solid rgba(255, 255, 255, 0.28);
+      background: #0f172a;
+      display: grid; place-items: center;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+    }
+    .player-seat .avatar-ring { border-color: var(--gold); cursor: pointer; }
+    .seat.active-turn .avatar-ring { border-color: #fde047; box-shadow: 0 0 10px rgba(234, 179, 8, 0.6); }
+
+    .seat-name-wrap { display: flex; flex-direction: column; gap: 2px; }
+    .seat-name { font-weight: 700; display: flex; align-items: center; gap: 5px; }
+    .bot-tag {
+      font-size: 0.66rem; font-weight: 600; padding: 1px 6px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1); color: var(--text-muted); width: fit-content;
+    }
+    .seat-bank { font-size: 0.78rem; color: #e2e8f0; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+    .hands-container { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; width: 100%; }
+    .hand-box {
+      display: flex; flex-direction: column; align-items: center; gap: 6px;
+      padding: 4px 6px; border-radius: 10px; border: 1px solid transparent;
+    }
+    .hand-box.active-hand { border-color: rgba(234, 179, 8, 0.7); background: rgba(234, 179, 8, 0.08); }
+    .hand-meta { display: flex; align-items: center; gap: 6px; font-size: 0.76rem; min-height: 24px; }
+    .bet-chip-tag {
+      background: rgba(234, 179, 8, 0.2); border: 1px solid rgba(234, 179, 8, 0.5);
+      color: #fde047; padding: 1px 8px; border-radius: 999px; font-weight: 700; font-variant-numeric: tabular-nums;
+    }
+    .outcome-pill {
+      font-size: 0.75rem; font-weight: 800; padding: 2px 10px; border-radius: 999px;
+      letter-spacing: 0.03em; text-transform: uppercase;
+    }
+    .outcome-win, .outcome-blackjack { background: rgba(34, 197, 94, 0.22); border: 1px solid var(--win); color: #86efac; }
+    .outcome-lose, .outcome-bust { background: rgba(239, 68, 68, 0.22); border: 1px solid var(--lose); color: #fca5a5; }
+    .outcome-push { background: rgba(245, 158, 11, 0.22); border: 1px solid var(--push); color: #fcd34d; }
+    .bot-thought { font-size: 0.72rem; color: #cbd5e1; min-height: 16px; font-style: italic; }
+
+    /* Controls Bar */
+    .controls-panel {
+      background: var(--panel-bg); border: 1px solid var(--border-subtle);
+      border-radius: 18px; padding: 12px 16px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .chips-group { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+    .chip-btn {
+      width: 44px; height: 44px; border-radius: 50%;
+      border: 3px dashed rgba(255, 255, 255, 0.75);
+      font-weight: 800; font-size: 0.74rem; color: #fff;
+      cursor: pointer; display: grid; place-items: center;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+      transition: transform 0.12s, opacity 0.15s;
+    }
+    .chip-btn:hover:not(:disabled) { transform: translateY(-2px) scale(1.06); }
+    .chip-btn:active:not(:disabled) { transform: scale(0.95); }
+    .chip-btn:disabled { opacity: 0.32; cursor: not-allowed; }
+
+    .chip-1 { background: #475569; }
+    .chip-5 { background: #dc2626; }
+    .chip-25 { background: #16a34a; }
+    .chip-100 { background: #1e293b; border-color: var(--gold); color: #fde047; }
+    .chip-500 { background: #7e22ce; }
+    .chip-1000 { background: #b45309; border-color: #fef08a; color: #fef08a; }
+    .chip-5000 { background: #be185d; border-color: #fbcfe8; }
+
+    .custom-bet-wrap {
+      display: inline-flex; align-items: center; gap: 4px;
+      background: rgba(255, 255, 255, 0.06); border: 1px solid var(--border-subtle);
+      border-radius: 10px; padding: 3px 6px;
+    }
+    .custom-bet-wrap input {
+      width: 68px; background: transparent; border: none; color: #fff;
+      font-size: 0.84rem; font-weight: 700; outline: none; font-variant-numeric: tabular-nums;
+    }
+    .custom-bet-wrap button {
+      background: rgba(234, 179, 8, 0.25); border: 1px solid rgba(234, 179, 8, 0.5);
+      color: #fde047; border-radius: 6px; padding: 4px 8px; font-size: 0.76rem;
+      font-weight: 700; cursor: pointer;
+    }
+    .custom-bet-wrap button:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    .actions-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+    .btn-action {
+      padding: 9px 14px; border-radius: 10px; border: 1px solid transparent;
+      font-size: 0.85rem; font-weight: 700; cursor: pointer;
+      transition: transform 0.1s, opacity 0.15s, background 0.15s; color: #fff;
+    }
+    .btn-action:hover:not(:disabled) { transform: translateY(-1px); }
+    .btn-action:disabled { opacity: 0.35; cursor: not-allowed; }
+    .btn-primary { background: #16a34a; border-color: #22c55e; }
+    .btn-primary:hover:not(:disabled) { background: #15803d; }
+    .btn-gold { background: #ca8a04; border-color: #eab308; color: #0f172a; }
+    .btn-gold:hover:not(:disabled) { background: #eab308; }
+    .btn-secondary { background: #334155; border-color: #475569; }
+    .btn-secondary:hover:not(:disabled) { background: #475569; }
+    .btn-danger { background: #b91c1c; border-color: #ef4444; }
+    .btn-danger:hover:not(:disabled) { background: #991b1b; }
+    .btn-purple { background: #6d28d9; border-color: #8b5cf6; }
+    .btn-purple:hover:not(:disabled) { background: #5b21b6; }
+
+    .strategy-hint {
+      width: 100%; font-size: 0.8rem; color: #fde047;
+      background: rgba(234, 179, 8, 0.12); border: 1px solid rgba(234, 179, 8, 0.35);
+      border-radius: 8px; padding: 6px 10px; display: none;
+      align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .strategy-hint.visible { display: flex; }
+
+    /* Toast */
+    .toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(80px);
+      background: #0f172a; border: 1px solid var(--gold); color: #fef08a;
+      padding: 10px 18px; border-radius: 12px; font-size: 0.88rem; font-weight: 600;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6); z-index: 80;
+      opacity: 0; transition: transform 0.25s ease, opacity 0.25s ease;
+      pointer-events: none;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.74);
+      display: none; place-items: center; padding: 16px; z-index: 50;
+    }
+    .modal-backdrop.open { display: grid; }
+    .modal {
+      background: #0f172a; border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 16px; max-width: 540px; width: 100%; padding: 20px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+      display: flex; flex-direction: column; gap: 14px; max-height: 90vh; overflow-y: auto;
+    }
+    .modal-header {
+      display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 1px solid var(--border-subtle); padding-bottom: 10px;
+    }
+    .modal-header h2 { font-size: 1.05rem; }
+    .close-btn { background: transparent; border: none; color: var(--text-muted); font-size: 1.3rem; cursor: pointer; line-height: 1; }
+    .setting-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 0.9rem; }
+    .setting-row select {
+      background: #1e293b; color: #fff; border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 8px; padding: 6px 10px; font-size: 0.85rem;
+    }
+    .rules-list {
+      font-size: 0.86rem; line-height: 1.5; color: #cbd5e1; padding-left: 18px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .stat-card {
+      background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border-subtle);
+      border-radius: 10px; padding: 10px; text-align: center;
+    }
+    .stat-card .num { font-size: 1.2rem; font-weight: 800; color: var(--gold); }
+    .stat-card .lbl { font-size: 0.74rem; color: var(--text-muted); }
+
+    /* Shop */
+    .shop-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+    .shop-tab {
+      background: rgba(255, 255, 255, 0.06); border: 1px solid var(--border-subtle);
+      color: var(--text-muted); padding: 6px 12px; border-radius: 8px;
+      font-size: 0.8rem; font-weight: 700; cursor: pointer;
+    }
+    .shop-tab.active { background: rgba(234, 179, 8, 0.2); border-color: var(--gold); color: #fde047; }
+    .shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+    .shop-item {
+      background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border-subtle);
+      border-radius: 12px; padding: 12px; display: flex; flex-direction: column;
+      justify-content: space-between; gap: 10px;
+    }
+    .shop-item-head { display: flex; align-items: center; gap: 10px; }
+    .shop-item-title { font-weight: 700; font-size: 0.88rem; }
+    .shop-item-desc { font-size: 0.75rem; color: var(--text-muted); line-height: 1.35; }
+    .shop-preview {
+      width: 40px; height: 40px; border-radius: 10px; flex-shrink: 0;
+      display: grid; place-items: center; overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    @media (max-width: 640px) {
+      .card { width: 54px; height: 78px; margin-left: -18px; }
+      .card-center { font-size: 1.35rem; }
+      .card-corner { font-size: 0.74rem; }
+      .controls-panel { justify-content: center; }
+      .actions-group { margin-left: 0; justify-content: center; }
+      .shoe-badge, .perks-badge { position: static; align-self: flex-end; }
+    }
+
+    /* Online & Multiplayer */
+    .btn-icon.online-btn {
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.25), rgba(37, 99, 235, 0.18));
+      border-color: rgba(56, 189, 248, 0.55);
+      color: #bae6fd;
+    }
+    .ping-tag {
+      font-size: 0.65rem; font-weight: 700; color: #4ade80;
+      display: inline-flex; align-items: center; gap: 3px;
+    }
+    .ping-dot {
+      width: 6px; height: 6px; border-radius: 50%; background: #4ade80; display: inline-block;
+    }
+    .chat-bar {
+      background: rgba(0, 0, 0, 0.42);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 12px;
+      padding: 8px 12px;
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .chat-bar.visible { display: flex; }
+    .chat-messages {
+      display: flex; flex-wrap: wrap; gap: 8px; font-size: 0.78rem; color: #e2e8f0;
+      max-height: 48px; overflow-y: auto;
+    }
+    .chat-msg { background: rgba(255,255,255,0.06); padding: 2px 8px; border-radius: 8px; }
+    .chat-msg strong { color: #38bdf8; }
+    .chat-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .chat-quick {
+      background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14);
+      color: #f8fafc; border-radius: 999px; padding: 3px 9px; font-size: 0.72rem; cursor: pointer;
+    }
+    .chat-quick:hover { background: rgba(56, 189, 248, 0.22); border-color: #38bdf8; }
+    .bettor-tabs {
+      display: none; flex-wrap: wrap; gap: 6px; width: 100%;
+      padding-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    .bettor-tabs.visible { display: flex; }
+    .bettor-tab {
+      background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14);
+      color: #cbd5e1; padding: 4px 10px; border-radius: 8px; font-size: 0.78rem; font-weight: 700; cursor: pointer;
+    }
+    .bettor-tab.active { background: rgba(234, 179, 8, 0.22); border-color: var(--gold); color: #fde047; }
+    .lobby-card {
+      background: rgba(255,255,255,0.04); border: 1px solid var(--border-subtle);
+      border-radius: 12px; padding: 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .leader-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 10px; border-radius: 8px; background: rgba(255,255,255,0.04); font-size: 0.85rem;
+    }
+    .leader-row.me { border: 1px solid var(--gold); background: rgba(234, 179, 8, 0.12); }
+
+
+    /* Payment Checkout Modal */
+    .pay-summary {
+      background: rgba(234, 179, 8, 0.1);
+      border: 1px solid rgba(234, 179, 8, 0.35);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .pay-badge-sandbox {
+      font-size: 0.72rem;
+      background: rgba(56, 189, 248, 0.15);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      color: #7dd3fc;
+      padding: 4px 10px;
+      border-radius: 8px;
+      line-height: 1.35;
+    }
+    .pay-form { display: flex; flex-direction: column; gap: 10px; }
+    .pay-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: var(--text-muted); }
+    .pay-field input {
+      background: #1e293b;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 8px;
+      color: #fff;
+      padding: 9px 11px;
+      font-size: 0.9rem;
+      outline: none;
+    }
+    .pay-field input:focus { border-color: var(--gold); }
+    .pay-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .pay-receipt {
+      background: rgba(34, 197, 94, 0.12);
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      border-radius: 12px;
+      padding: 14px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+
+    .btn-icon.ad-btn {
+      background: linear-gradient(135deg, rgba(34, 197, 94, 0.24), rgba(22, 163, 74, 0.16));
+      border-color: rgba(34, 197, 94, 0.55);
+      color: #86efac;
+    }
+    .ad-screen {
+      background: linear-gradient(135deg, #1e1b4b, #0f172a 60%, #14532d);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 14px;
+      padding: 24px 18px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+    .ad-progress-bar {
+      width: 100%;
+      height: 8px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .ad-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #22c55e, #eab308);
+      transition: width 0.9s linear;
+    }
+
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-icon">♠</div>
+      <div>
+        <h1>Blackjack</h1>
+      </div>
+    </div>
+    <div class="header-controls">
+      <div class="stat-pill" title="Ваш текущий баланс">
+        Баланс: <span class="val" id="uiBalance">$1000</span>
+      </div>
+      <div class="stat-pill" title="Текущая ставка">
+        Ставка: <span class="val" id="uiCurrentBet">$0</span>
+      </div>
+      <button class="btn-icon online-btn" id="btnOnline" type="button">🌐 Режим: Офлайн</button>
+      <button class="btn-icon ad-btn" id="btnWatchAd" type="button" title="Пополнить баланс на $5,000 за просмотр рекламы">📺 +$5,000</button>
+      <button class="btn-icon shop-btn" id="btnShop" type="button">🛒 Магазин</button>
+      <button class="btn-icon active" id="btnSound" type="button" title="Звуковые эффекты">🔊 Звук</button>
+      <button class="btn-icon" id="btnStats" type="button">📊 Статистика</button>
+      <button class="btn-icon" id="btnSettings" type="button">⚙ Настройки</button>
+      <button class="btn-icon" id="btnRules" type="button">❓ Правила</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="table-felt" aria-label="Игровой стол Блэкджека">
+      <div class="perks-badge" id="uiPerksBadge"></div>
+      <div class="shoe-badge">
+        Шуз: <strong id="uiShoeCount">416</strong> карт
+      </div>
+
+      <!-- Dealer -->
+      <div class="dealer-zone">
+        <div class="zone-label">
+          <div class="dealer-avatar-ring" id="uiDealerAvatar" title="Крупье"></div>
+          <span>Крупье</span>
+          <span class="score-badge" id="uiDealerScore">0</span>
+        </div>
+        <div class="cards-row" id="uiDealerCards"></div>
+      </div>
+
+      <!-- Table status banner & 12s betting timer -->
+      <div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
+        <div class="table-banner" id="uiBanner">
+          Приём ставок — выберите фишки или дождитесь раздачи
+        </div>
+        <div class="bet-timer-wrap" id="uiBetTimerWrap">
+          <span>⏱ До раздачи: <strong id="uiBetTimerSec">12</strong>с</span>
+          <div class="bet-timer-bar"><div class="bet-timer-fill" id="uiBetTimerFill"></div></div>
+        </div>
+      </div>
+
+      <!-- Seats: Bots + Player -->
+      <div class="seats-grid" id="uiSeatsGrid"></div>
+      <div class="chat-bar" id="uiChatBar">
+        <div class="chat-messages" id="uiChatMessages"></div>
+        <div class="chat-actions" id="uiChatActions">
+          <input id="uiChatInput" type="text" maxlength="120" placeholder="Написать в чат..." style="flex:1;min-width:140px;background:#1e293b;border:1px solid rgba(255,255,255,0.16);border-radius:999px;color:#fff;padding:4px 10px;font-size:0.78rem;outline:none;" />
+          <button class="chat-quick" id="btnSendChat" type="button" style="background:rgba(56,189,248,0.22);border-color:#38bdf8;">Отправить</button>
+          <button class="chat-quick" data-chat="Удачи всем! 🍀" type="button">Удачи! 🍀</button>
+          <button class="chat-quick" data-chat="Отличная рука! 👏" type="button">Отличная рука! 👏</button>
+          <button class="chat-quick" data-chat="Иду ва-банк! 🔥" type="button">Ва-банк! 🔥</button>
+          <button class="chat-quick" data-chat="Вот это поворот 😅" type="button">Поворот 😅</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom Controls -->
+    <section class="controls-panel" aria-label="Панель управления">
+      <div class="bettor-tabs" id="uiBettorTabs"></div>
+
+      <div class="chips-group" id="uiBetControls">
+        <button class="chip-btn chip-1" data-chip="1" type="button">$1</button>
+        <button class="chip-btn chip-5" data-chip="5" type="button">$5</button>
+        <button class="chip-btn chip-25" data-chip="25" type="button">$25</button>
+        <button class="chip-btn chip-100" data-chip="100" type="button">$100</button>
+        <button class="chip-btn chip-500" data-chip="500" type="button">$500</button>
+        <button class="chip-btn chip-1000" data-chip="1000" type="button">$1K</button>
+        <button class="chip-btn chip-5000" data-chip="5000" type="button">$5K</button>
+        <button class="btn-action btn-secondary" id="btnHalfBet" type="button" title="Уменьшить ставку вдвое">½</button>
+        <button class="btn-action btn-secondary" id="btnDoubleBet" type="button" title="Удвоить текущую ставку">×2</button>
+        <div class="custom-bet-wrap" title="Точная сумма ставки">
+          <input type="number" id="customBetInput" min="1" step="1" placeholder="Сумма" />
+          <button id="btnCustomBet" type="button">OK</button>
+        </div>
+        <button class="btn-action btn-secondary" id="btnRebet" type="button">Повтор</button>
+        <button class="btn-action btn-secondary" id="btnClearBet" type="button">Сброс</button>
+        <button class="btn-action btn-secondary" id="btnAllIn" type="button">Ва-банк</button>
+        <button class="btn-action btn-secondary" id="btnTopUp" type="button" style="display:none;">+$1000</button>
+      </div>
+
+      <div class="actions-group" id="uiActionButtons">
+        <button class="btn-action btn-primary" id="btnNextBettor" type="button" style="display:none;">Готово → Следующий</button>
+        <button class="btn-action btn-gold" id="btnDeal" type="button">Раздать</button>
+        <button class="btn-action btn-primary" id="btnHit" type="button" style="display:none;">Взять (H)</button>
+        <button class="btn-action btn-danger" id="btnStand" type="button" style="display:none;">Стоп (S)</button>
+        <button class="btn-action btn-gold" id="btnDouble" type="button" style="display:none;">Удвоить (D)</button>
+        <button class="btn-action btn-purple" id="btnSplit" type="button" style="display:none;">Сплит (P)</button>
+        <button class="btn-action btn-gold" id="btnInsureYes" type="button" style="display:none;">Страховка (Да)</button>
+        <button class="btn-action btn-secondary" id="btnInsureNo" type="button" style="display:none;">Без страховки</button>
+        <button class="btn-action btn-gold" id="btnNewRound" type="button" style="display:none;">Новая раздача</button>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="uiToast"></div>
+
+
+  <!-- Online & Multiplayer Modal -->
+  <div class="modal-backdrop" id="modalOnline">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="onlineTitle">
+      <div class="modal-header">
+        <h2 id="onlineTitle">🌐 Онлайн-лобби и Мультиплеер</h2>
+        <button class="close-btn" data-close="modalOnline" type="button">&times;</button>
+      </div>
+      <div class="shop-tabs" id="onlineTabs">
+        <button class="shop-tab active" data-otab="rooms" type="button">🌐 Онлайн-столы</button>
+        <button class="shop-tab" data-otab="local" type="button">👥 На одном экране</button>
+        <button class="shop-tab" data-otab="leaders" type="button">🏆 Лидеры</button>
+      </div>
+      <div id="onlineTabBody" style="display:flex;flex-direction:column;gap:10px;"></div>
+    </div>
+  </div>
+
+
+
+  <!-- Rewarded Ad Modal -->
+  <div class="modal-backdrop" id="modalAd">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="adTitle">
+      <div class="modal-header">
+        <h2 id="adTitle">📺 Бонус за просмотр рекламы</h2>
+        <button class="close-btn" id="btnCloseAd" type="button">&times;</button>
+      </div>
+      <div class="ad-screen">
+        <div style="font-size:2.2rem;">🎬</div>
+        <div style="font-weight:800;font-size:1.05rem;color:#fef08a;" id="adHeadline">Рекламный ролик • Награда +$5,000</div>
+        <div style="font-size:0.84rem;color:#cbd5e1;line-height:1.4;" id="adSubtext">
+          Досмотрите ролик до конца, чтобы получить +$5,000 фишек на баланс.
+        </div>
+        <div class="ad-progress-bar"><div class="ad-progress-fill" id="adProgressFill"></div></div>
+        <div style="font-size:0.85rem;font-weight:700;color:#86efac;" id="adCountdownText">Осталось: 5 сек</div>
+      </div>
+      <button class="btn-action btn-primary" id="btnClaimAdReward" type="button" disabled>Подождите окончания рекламы...</button>
+    </div>
+  </div>
+
+  <!-- Payment Checkout Modal -->
+  <div class="modal-backdrop" id="modalPayment">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="payTitle">
+      <div class="modal-header">
+        <h2 id="payTitle">💳 Оплата внутриигровой валюты</h2>
+        <button class="close-btn" data-close="modalPayment" type="button">&times;</button>
+      </div>
+      <div class="pay-badge-sandbox">
+        Тестовый шлюз (Sandbox): реальные средства не списываются. Для приёма реальных платежей подключите серверный API (ЮKassa / Stripe) или Google Play Billing.
+      </div>
+      <div class="pay-summary" id="paySummary"></div>
+      <div class="shop-tabs" id="payMethodTabs">
+        <button class="shop-tab active" data-pmethod="card" type="button">💳 Карта</button>
+        <button class="shop-tab" data-pmethod="sbp" type="button">⚡ СБП</button>
+        <button class="shop-tab" data-pmethod="gplay" type="button">▶ Google Play</button>
+      </div>
+      <div id="payBody" class="pay-form"></div>
+    </div>
+  </div>
+
+  <!-- Shop Modal -->
+  <div class="modal-backdrop" id="modalShop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="shopTitle">
+      <div class="modal-header">
+        <h2 id="shopTitle">🛒 Магазин и внутриигровые покупки</h2>
+        <button class="close-btn" data-close="modalShop" type="button">&times;</button>
+      </div>
+      <div class="shop-tabs" id="shopTabs">
+        <button class="shop-tab active" data-tab="chips" type="button">💎 Фишки</button>
+        <button class="shop-tab" data-tab="avatars" type="button">🎭 Аватары</button>
+        <button class="shop-tab" data-tab="tables" type="button">🟩 Столы</button>
+        <button class="shop-tab" data-tab="cards" type="button">🃏 Карты</button>
+        <button class="shop-tab" data-tab="perks" type="button">⚡ Бусты</button>
+      </div>
+      <div class="shop-grid" id="shopGrid"></div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal-backdrop" id="modalSettings">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="modal-header">
+        <h2 id="settingsTitle">Настройки стола</h2>
+        <button class="close-btn" data-close="modalSettings" type="button">&times;</button>
+      </div>
+      <div class="setting-row">
+        <label for="optBots">Количество ботов за столом</label>
+        <select id="optBots">
+          <option value="0">0 (Один на один)</option>
+          <option value="1">1 бот</option>
+          <option value="2" selected>2 бота</option>
+          <option value="3">3 бота</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <label for="optDecks">Количество колод в шузе</label>
+        <select id="optDecks">
+          <option value="1">1 колода</option>
+          <option value="4">4 колоды</option>
+          <option value="6">6 колод</option>
+          <option value="8" selected>8 колод</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <label for="optSoft17">Крупье на мягких 17 (A+6)</label>
+        <select id="optSoft17">
+          <option value="stand">Стоит (S17)</option>
+          <option value="hit" selected>Берёт карту (H17)</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <label for="optSpeed">Скорость ходов ботов и крупье</label>
+        <select id="optSpeed">
+          <option value="normal" selected>Обычная</option>
+          <option value="fast">Быстрая</option>
+        </select>
+      </div>
+      <button class="btn-action btn-primary" id="btnSaveSettings" type="button">Применить (с новой раздачи)</button>
+    </div>
+  </div>
+
+  <!-- Stats Modal -->
+  <div class="modal-backdrop" id="modalStats">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="statsTitle">
+      <div class="modal-header">
+        <h2 id="statsTitle">Ваша статистика</h2>
+        <button class="close-btn" data-close="modalStats" type="button">&times;</button>
+      </div>
+      <div class="stats-grid">
+        <div class="stat-card"><div class="num" id="stHands">0</div><div class="lbl">Сыграно рук</div></div>
+        <div class="stat-card"><div class="num" id="stWins">0</div><div class="lbl">Побед</div></div>
+        <div class="stat-card"><div class="num" id="stBJ">0</div><div class="lbl">Блэкджеков</div></div>
+        <div class="stat-card"><div class="num" id="stNet">$0</div><div class="lbl">Чистый профит</div></div>
+        <div class="stat-card"><div class="num" id="stPurchases">0</div><div class="lbl">Покупок в магазине</div></div>
+      </div>
+      <button class="btn-action btn-danger" id="btnResetStats" type="button">Сбросить статистику и баланс</button>
+    </div>
+  </div>
+
+  <!-- Rules Modal -->
+  <div class="modal-backdrop" id="modalRules">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
+      <div class="modal-header">
+        <h2 id="rulesTitle">Правила Blackjack</h2>
+        <button class="close-btn" data-close="modalRules" type="button">&times;</button>
+      </div>
+      <ul class="rules-list">
+        <li><strong>Цель:</strong> набрать сумму очков ближе к 21, чем у крупье, но не больше 21.</li>
+        <li><strong>Номиналы:</strong> 2–10 по номиналу, J/Q/K = 10, Туз = 1 или 11.</li>
+        <li><strong>Блэкджек:</strong> Туз + карта в 10 очков на первых двух картах. Оплачивается по классике <strong>3:2</strong>.</li>
+        <li><strong>Вариативность ставок:</strong> фишки от $1 до $5,000, кнопки ½ / ×2 и поле точной суммы ставки.</li>
+        <li><strong>Удвоение (Double):</strong> удвоить ставку на первых двух картах и получить ровно 1 карту.</li>
+        <li><strong>Сплит (Split):</strong> разделить две карты одинакового достоинства на две отдельные руки.</li>
+        <li><strong>Магазин:</strong> открывайте аватары, темы стола, рубашки карт, наборы фишек и игровые бусты.</li>
+        <li><strong>Горячие клавиши:</strong> <code>H</code> — Взять, <code>S</code> — Стоп, <code>D</code> — Удвоить, <code>P</code> — Сплит, <code>Space</code> — Раздать / Новая раздача.</li>
+      </ul>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // --- SVG Avatars ---
+      const AVATARS = {
+        dealer_croupier: `<svg viewBox="0 0 64 64" width="48" height="48"><rect width="64" height="64" fill="#1e293b"/><circle cx="32" cy="23" r="10.5" fill="#fed7aa"/><path d="M21 18c2-6 20-6 22 0" fill="#0f172a"/><path d="M13 58c2-11 10-16 19-16s17 5 19 16" fill="#0f172a"/><polygon points="28,43 32,52 36,43" fill="#ffffff"/><polygon points="27,43 32,46 37,43 32,40" fill="#dc2626"/><circle cx="28" cy="23" r="1.6" fill="#0f172a"/><circle cx="36" cy="23" r="1.6" fill="#0f172a"/><path d="M29 28c2 1.2 4 1.2 6 0" stroke="#0f172a" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>`,
+        player_default: `<svg viewBox="0 0 64 64" width="40" height="40"><rect width="64" height="64" fill="#1e3a8a"/><circle cx="32" cy="24" r="11" fill="#fde68a"/><path d="M14 58c2-11 10-16 18-16s16 5 18 16" fill="#3b82f6"/><circle cx="28" cy="23" r="1.8" fill="#0f172a"/><circle cx="36" cy="23" r="1.8" fill="#0f172a"/><path d="M28 29c2.5 2 5.5 2 8 0" stroke="#0f172a" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`,
+        av_agent: `<svg viewBox="0 0 64 64" width="40" height="40"><rect width="64" height="64" fill="#0f172a"/><circle cx="32" cy="24" r="11" fill="#fed7aa"/><path d="M14 58c2-11 10-16 18-16s16 5 18 16" fill="#334155"/><rect x="21" y="20" width="9" height="5" rx="2" fill="#020617"/><rect x="34" y="20" width="9" height="5" rx="2" fill="#020617"/><line x1="30" y1="22" x2="34" y2="22" stroke="#94a3b8" stroke-width="1.5"/><polygon points="32,42 29,54 32,58 35,54" fill="#dc2626"/></svg>`,
+        av_queen: `<svg viewBox="0 0 64 64" width="40" height="40"><rect width="64" height="64" fill="#4c1d95"/><path d="M18 18l5-8 9 6 9-6 5 8z" fill="#eab308"/><circle cx="32" cy="27" r="10.5" fill="#fde68a"/><path d="M15 58c2-10 9-15 17-15s15 5 17 15" fill="#a855f7"/><circle cx="28" cy="26" r="1.6" fill="#0f172a"/><circle cx="36" cy="26" r="1.6" fill="#0f172a"/><path d="M29 31c2 1.5 4 1.5 6 0" stroke="#be123c" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`,
+        av_cyber: `<svg viewBox="0 0 64 64" width="40" height="40"><rect width="64" height="64" fill="#064e3b"/><circle cx="32" cy="25" r="11" fill="#a7f3d0"/><rect x="20" y="20" width="24" height="7" rx="3" fill="#0f172a" stroke="#34d399" stroke-width="1.5"/><path d="M14 58c2-11 10-16 18-16s16 5 18 16" fill="#10b981"/><line x1="24" y1="23.5" x2="40" y2="23.5" stroke="#34d399" stroke-width="2"/></svg>`,
+        av_lucky: `<svg viewBox="0 0 64 64" width="40" height="40"><rect width="64" height="64" fill="#14532d"/><circle cx="32" cy="25" r="11" fill="#fde68a"/><path d="M14 58c2-11 10-16 18-16s16 5 18 16" fill="#22c55e"/><circle cx="28" cy="24" r="1.6" fill="#0f172a"/><circle cx="36" cy="24" r="1.6" fill="#0f172a"/><path d="M27 29c3 2.5 7 2.5 10 0" stroke="#0f172a" stroke-width="2" fill="none"/></svg>`,
+        av_lady: `<svg viewBox="0 0 64 64" width="40" height="40"><rect width="64" height="64" fill="#831843"/><circle cx="32" cy="24" r="12" fill="#9d174d"/><circle cx="32" cy="26" r="9.5" fill="#fed7aa"/><path d="M15 58c2-10 9-15 17-15s15 5 17 15" fill="#ec4899"/><circle cx="28.5" cy="25" r="1.5" fill="#0f172a"/><circle cx="35.5" cy="25" r="1.5" fill="#0f172a"/></svg>`,
+        av_samurai: `<svg viewBox="0 0 64 64" width="40" height="40"><rect width="64" height="64" fill="#450a0a"/><path d="M18 22l14-10 14 10z" fill="#b91c1c"/><circle cx="32" cy="27" r="9.5" fill="#fde68a"/><path d="M15 58c2-10 9-15 17-15s15 5 17 15" fill="#991b1b"/><line x1="25" y1="25" x2="30" y2="26" stroke="#0f172a" stroke-width="2"/><line x1="39" y1="25" x2="34" y2="26" stroke="#0f172a" stroke-width="2"/></svg>`,
+        av_phantom: `<svg viewBox="0 0 64 64" width="40" height="40"><rect width="64" height="64" fill="#0f172a"/><circle cx="32" cy="25" r="11" fill="#cbd5e1"/><path d="M21 23h11v6H21z" fill="#f8fafc"/><path d="M14 58c2-11 10-16 18-16s16 5 18 16" fill="#334155"/><circle cx="36" cy="25" r="1.7" fill="#0f172a"/></svg>`,
+        av_emperor: `<svg viewBox="0 0 64 64" width="40" height="40"><rect width="64" height="64" fill="#3b0764"/><path d="M16 17l6-8 10 6 10-6 6 8z" fill="#fde047"/><circle cx="32" cy="27" r="10.5" fill="#fed7aa"/><path d="M14 58c2-11 10-16 18-16s16 5 18 16" fill="#7e22ce"/><circle cx="28" cy="26" r="1.6" fill="#0f172a"/><circle cx="36" cy="26" r="1.6" fill="#0f172a"/></svg>`,
+        av_tycoon: `<svg viewBox="0 0 64 64" width="40" height="40"><rect width="64" height="64" fill="#422006"/><rect x="21" y="9" width="22" height="10" rx="2" fill="#1e293b"/><rect x="16" y="17" width="32" height="3" rx="1.5" fill="#eab308"/><circle cx="32" cy="28" r="10" fill="#fde68a"/><path d="M15 58c2-10 9-15 17-15s15 5 17 15" fill="#ca8a04"/><circle cx="28" cy="27" r="1.6" fill="#0f172a"/><circle cx="36" cy="27" r="1.6" fill="#0f172a"/></svg>`,
+        bot_alice: `<svg viewBox="0 0 64 64" width="40" height="40"><rect width="64" height="64" fill="#065f46"/><circle cx="32" cy="24" r="12" fill="#7c2d12"/><circle cx="32" cy="26" r="9.5" fill="#fed7aa"/><path d="M15 58c2-10 9-15 17-15s15 5 17 15" fill="#10b981"/><circle cx="28.5" cy="25" r="1.5" fill="#0f172a"/><circle cx="35.5" cy="25" r="1.5" fill="#0f172a"/><path d="M29 30c2 1.5 4 1.5 6 0" stroke="#0f172a" stroke-width="1.6" fill="none"/></svg>`,
+        bot_max: `<svg viewBox="0 0 64 64" width="40" height="40"><rect width="64" height="64" fill="#7f1d1d"/><circle cx="32" cy="25" r="10.5" fill="#fdba74"/><path d="M22 27c0 6 4.5 10 10 10s10-4 10-10" fill="#451a03"/><path d="M14 58c2-11 10-16 18-16s16 5 18 16" fill="#ef4444"/><circle cx="28" cy="23" r="1.6" fill="#0f172a"/><circle cx="36" cy="23" r="1.6" fill="#0f172a"/></svg>`,
+        bot_victor: `<svg viewBox="0 0 64 64" width="40" height="40"><rect width="64" height="64" fill="#312e81"/><circle cx="32" cy="25" r="10.5" fill="#fde68a"/><rect x="21" y="21" width="10" height="5" rx="1.5" fill="#020617"/><rect x="33" y="21" width="10" height="5" rx="1.5" fill="#020617"/><path d="M14 58c2-11 10-16 18-16s16 5 18 16" fill="#6366f1"/></svg>`
+      };
+
+      // --- Shop Catalog ---
+      const SHOP_ITEMS = [
+        // Chip Packs
+        { id: 'pack_ad_reward', cat: 'chips', name: 'Бонус за рекламу', desc: 'Посмотрите короткий ролик и получите +$5,000', priceLabel: 'Реклама (5с)', isAdReward: true, grantChips: 5000, icon: '📺' },
+        { id: 'pack_starter', cat: 'chips', name: 'Стартовый набор', desc: 'Зачисление +$25,000 фишек на баланс', priceLabel: '7 голосов', priceVoices: 7, grantChips: 25000, icon: '💵' },
+        { id: 'pack_vip', cat: 'chips', name: 'VIP-кейс фишек', desc: 'Зачисление +$100,000 фишек на баланс', priceLabel: '20 голосов', priceVoices: 20, grantChips: 100000, icon: '💼' },
+        { id: 'pack_tycoon', cat: 'chips', name: 'Банк Магната', desc: 'Зачисление +$500,000 фишек на баланс', priceLabel: '70 голосов', priceVoices: 70, grantChips: 500000, icon: '👑' },
+        { id: 'pack_whale', cat: 'chips', name: 'Безлимит Хайроллера', desc: 'Зачисление +$2,500,000 фишек на баланс', priceLabel: '210 голосов', priceVoices: 210, grantChips: 2500000, icon: '💎' },
+
+        // 10 Avatars (Common -> Rare -> Epic -> Legendary)
+        { id: 'av_default', cat: 'avatars', rarity: 'common', rarityLabel: 'Базовый', name: 'Игрок', desc: 'Классический стартовый аватар', price: 0, avatarKey: 'player_default' },
+        { id: 'av_lucky', cat: 'avatars', rarity: 'common', rarityLabel: 'Обычный', name: 'Счастливчик', desc: 'Улыбка и вера в удачу', price: 120, avatarKey: 'av_lucky' },
+        { id: 'av_agent', cat: 'avatars', rarity: 'common', rarityLabel: 'Обычный', name: 'Агент 007', desc: 'Стильный портрет секретного агента', price: 180, avatarKey: 'av_agent' },
+        { id: 'av_lady', cat: 'avatars', rarity: 'rare', rarityLabel: 'Редкий', name: 'Леди Удача', desc: 'Изящный образ для уверенной игры', price: 300, avatarKey: 'av_lady' },
+        { id: 'av_queen', cat: 'avatars', rarity: 'rare', rarityLabel: 'Редкий', name: 'Королева пик', desc: 'Королевский аватар за столом', price: 400, avatarKey: 'av_queen' },
+        { id: 'av_samurai', cat: 'avatars', rarity: 'rare', rarityLabel: 'Редкий', name: 'Самурай', desc: 'Хладнокровие и расчёт в каждой руке', price: 500, avatarKey: 'av_samurai' },
+        { id: 'av_cyber', cat: 'avatars', rarity: 'epic', rarityLabel: 'Эпический', name: 'Кибер-игрок', desc: 'Неоновый визор и футуристичный стиль', price: 750, avatarKey: 'av_cyber' },
+        { id: 'av_phantom', cat: 'avatars', rarity: 'epic', rarityLabel: 'Эпический', name: 'Фантом', desc: 'Таинственная маска за карточным столом', price: 950, avatarKey: 'av_phantom' },
+        { id: 'av_tycoon', cat: 'avatars', rarity: 'legendary', rarityLabel: 'Легендарный', name: 'Золотой Магнат', desc: 'Элитный цилиндр с золотой лентой', price: 1400, avatarKey: 'av_tycoon' },
+        { id: 'av_emperor', cat: 'avatars', rarity: 'legendary', rarityLabel: 'Легендарный', name: 'Император', desc: 'Высший статус короля казино', price: 2000, avatarKey: 'av_emperor' },
+
+        // 10 Table Themes
+        { id: 'theme_emerald', cat: 'tables', rarity: 'common', rarityLabel: 'Базовый', name: 'Изумруд', desc: 'Классическое зелёное сукно казино', price: 0, themeClass: '', previewColor: '#145a3a' },
+        { id: 'theme_blue', cat: 'tables', rarity: 'common', rarityLabel: 'Обычный', name: 'Королевский синий', desc: 'Глубокое сапфировое сукно', price: 150, themeClass: 'theme-blue', previewColor: '#164e78' },
+        { id: 'theme_slate', cat: 'tables', rarity: 'common', rarityLabel: 'Обычный', name: 'Графитовый', desc: 'Строгий серо-синий минимализм', price: 200, themeClass: 'theme-slate', previewColor: '#334155' },
+        { id: 'theme_ruby', cat: 'tables', rarity: 'rare', rarityLabel: 'Редкий', name: 'Рубиновый VIP', desc: 'Атмосфера закрытого VIP-зала', price: 350, themeClass: 'theme-ruby', previewColor: '#78162a' },
+        { id: 'theme_amethyst', cat: 'tables', rarity: 'rare', rarityLabel: 'Редкий', name: 'Аметист', desc: 'Насыщенное фиолетовое покрытие', price: 450, themeClass: 'theme-amethyst', previewColor: '#4c1d95' },
+        { id: 'theme_bronze', cat: 'tables', rarity: 'rare', rarityLabel: 'Редкий', name: 'Бронзовый клуб', desc: 'Тёплое сукно закрытого клуба', price: 550, themeClass: 'theme-bronze', previewColor: '#78350f' },
+        { id: 'theme_cyber', cat: 'tables', rarity: 'epic', rarityLabel: 'Эпический', name: 'Неоновый кибер', desc: 'Глубокий изумруд в стиле неон', price: 800, themeClass: 'theme-cyber', previewColor: '#065f46' },
+        { id: 'theme_abyss', cat: 'tables', rarity: 'epic', rarityLabel: 'Эпический', name: 'Морская бездна', desc: 'Бирюзовый отлив ночного океана', price: 950, themeClass: 'theme-abyss', previewColor: '#0e7490' },
+        { id: 'theme_imperial', cat: 'tables', rarity: 'legendary', rarityLabel: 'Легендарный', name: 'Императорский пурпур', desc: 'Роскошь королевского дворца', price: 1400, themeClass: 'theme-imperial', previewColor: '#701a75' },
+        { id: 'theme_obsidian', cat: 'tables', rarity: 'legendary', rarityLabel: 'Легендарный', name: 'Тёмный обсидиан', desc: 'Элитный чёрно-золотой стол', price: 1800, themeClass: 'theme-obsidian', previewColor: '#1f242d' },
+
+        // 10 Card Backs
+        { id: 'cb_classic', cat: 'cards', rarity: 'common', rarityLabel: 'Базовый', name: 'Классический синий', desc: 'Традиционная синяя рубашка карт', price: 0, cardBackClass: '', previewColor: '#1d4ed8' },
+        { id: 'cb_emerald', cat: 'cards', rarity: 'common', rarityLabel: 'Обычный', name: 'Изумрудный узор', desc: 'Свежая зелёная рубашка', price: 120, cardBackClass: 'cardback-emerald', previewColor: '#10b981' },
+        { id: 'cb_crimson', cat: 'cards', rarity: 'common', rarityLabel: 'Обычный', name: 'Рубиновая клетка', desc: 'Классическая красная рубашка', price: 180, cardBackClass: 'cardback-crimson', previewColor: '#b91c1c' },
+        { id: 'cb_violet', cat: 'cards', rarity: 'rare', rarityLabel: 'Редкий', name: 'Фиалковый бархат', desc: 'Глубокий фиолетовый оттенок', price: 300, cardBackClass: 'cardback-violet', previewColor: '#7c3aed' },
+        { id: 'cb_silver', cat: 'cards', rarity: 'rare', rarityLabel: 'Редкий', name: 'Серебряный шик', desc: 'Строгий стальной градиент', price: 400, cardBackClass: 'cardback-silver', previewColor: '#64748b' },
+        { id: 'cb_ocean', cat: 'cards', rarity: 'rare', rarityLabel: 'Редкий', name: 'Морская волна', desc: 'Яркий лазурный стиль', price: 500, cardBackClass: 'cardback-ocean', previewColor: '#06b6d4' },
+        { id: 'cb_cyber', cat: 'cards', rarity: 'epic', rarityLabel: 'Эпический', name: 'Кибер-сетка', desc: 'Тёмно-неоновая обводка', price: 750, cardBackClass: 'cardback-cyber', previewColor: '#059669' },
+        { id: 'cb_dragon', cat: 'cards', rarity: 'epic', rarityLabel: 'Эпический', name: 'Багровый дракон', desc: 'Контрастный красно-синий стиль', price: 900, cardBackClass: 'cardback-dragon', previewColor: '#dc2626' },
+        { id: 'cb_gold', cat: 'cards', rarity: 'legendary', rarityLabel: 'Легендарный', name: 'Золотой люкс', desc: 'Золотая рамка и королевский узор', price: 1300, cardBackClass: 'cardback-gold', previewColor: '#a16207' },
+        { id: 'cb_diamond', cat: 'cards', rarity: 'legendary', rarityLabel: 'Легендарный', name: 'Бриллиантовый люкс', desc: 'Сапфировое сияние премиум-класса', price: 1600, cardBackClass: 'cardback-diamond', previewColor: '#3b82f6' },
+
+        // Perks
+        { id: 'perk_cashback', cat: 'perks', name: 'Кэшбэк 15% (5 рук)', desc: 'Возвращает 15% от проигранной ставки в течение 5 раундов', price: 200, perkKey: 'cashback', charges: 5, icon: '🛡️' },
+        { id: 'perk_boost', cat: 'perks', name: 'Золотой бонус +15%', desc: 'Добавляет +15% к чистому выигрышу на 5 раундов', price: 350, perkKey: 'winBoost', charges: 5, icon: '⚡' }
+      ];
+
+      // --- Web Audio Synthesizer (Offline SFX) ---
+      let audioCtx = null;
+      let soundEnabled = true;
+
+      function initAudio() {
+        if (!audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (Ctx) audioCtx = new Ctx();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      }
+
+      function playTone(freq, duration, type = 'sine', vol = 0.08, delay = 0) {
+        if (!soundEnabled) return;
+        initAudio();
+        if (!audioCtx) return;
+        try {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, audioCtx.currentTime + delay);
+          gain.gain.setValueAtTime(vol, audioCtx.currentTime + delay);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + delay + duration);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(audioCtx.currentTime + delay);
+          osc.stop(audioCtx.currentTime + delay + duration);
+        } catch (_) {}
+      }
+
+      const sfx = {
+        chip: () => playTone(920, 0.05, 'triangle', 0.07),
+        card: () => playTone(320, 0.06, 'sine', 0.05),
+        win: () => { playTone(523.25, 0.12, 'triangle', 0.08, 0); playTone(659.25, 0.14, 'triangle', 0.08, 0.09); playTone(783.99, 0.22, 'triangle', 0.09, 0.18); },
+        bj: () => { playTone(523.25, 0.1, 'triangle', 0.09, 0); playTone(659.25, 0.1, 'triangle', 0.09, 0.08); playTone(783.99, 0.12, 'triangle', 0.09, 0.16); playTone(1046.5, 0.28, 'triangle', 0.1, 0.24); },
+        lose: () => { playTone(240, 0.15, 'sawtooth', 0.05, 0); playTone(180, 0.22, 'sawtooth', 0.05, 0.12); },
+        push: () => playTone(440, 0.14, 'sine', 0.06)
+      };
+
+      const SUITS = [
+        { sym: '♠', color: 'black' },
+        { sym: '♥', color: 'red' },
+        { sym: '♦', color: 'red' },
+        { sym: '♣', color: 'black' }
+      ];
+      const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+
+      const ONLINE_ROOMS = [
+        { id: 'rookie', name: 'Стол Новичков', desc: 'Лёгкие ставки $5–$100 • Быстрый подбор', minBet: 5, players: [
+          { id: 'on1', name: 'Alex_MSK', style: '★ 1240', ping: 22, avatarKey: 'av_agent', bank: 1400, strategy: 'cautious' },
+          { id: 'on2', name: 'Kira_777', style: '★ 1310', ping: 35, avatarKey: 'av_queen', bank: 1850, strategy: 'aggressive' }
+        ]},
+        { id: 'vip', name: 'VIP-Зал Лас-Вегас', desc: 'Крупная игра от $50 • Опытные соперники', minBet: 50, players: [
+          { id: 'on3', name: 'Viktor_Pro', style: '★ 1890', ping: 18, avatarKey: 'bot_victor', bank: 5200, strategy: 'pro' },
+          { id: 'on4', name: 'CyberFox', style: '★ 1750', ping: 29, avatarKey: 'av_cyber', bank: 4100, strategy: 'aggressive' },
+          { id: 'on5', name: 'Elena_V', style: '★ 1640', ping: 41, avatarKey: 'bot_alice', bank: 3600, strategy: 'cautious' }
+        ]},
+        { id: 'high', name: 'Турнир Хайроллеров', desc: 'Ставки от $250 • Максимальный азарт', minBet: 250, players: [
+          { id: 'on6', name: 'GoldTycoon', style: '★ 2210', ping: 15, avatarKey: 'av_tycoon', bank: 25000, strategy: 'pro' },
+          { id: 'on7', name: 'MaxRisk', style: '★ 2040', ping: 27, avatarKey: 'bot_max', bank: 18500, strategy: 'aggressive' }
+        ]}
+      ];
+
+      const CHAT_PHRASES = ['Всем удачи! 🍀', 'Неплохая раздача', 'Крупье сегодня суров 😅', 'Отличная карта! 👏', 'Держим темп 🔥'];
+
+      const BOT_PROFILES = [
+        { id: 'bot1', name: 'Алиса', style: 'Осторожная', avatarKey: 'bot_alice', bank: 1000, strategy: 'cautious' },
+        { id: 'bot2', name: 'Макс', style: 'Агрессивный', avatarKey: 'bot_max', bank: 1000, strategy: 'aggressive' },
+        { id: 'bot3', name: 'Виктор', style: 'Профи', avatarKey: 'bot_victor', bank: 1500, strategy: 'pro' }
+      ];
+
+      const STORAGE_KEY = 'offline_bj_state_v2';
+      let settings = {
+        botCount: 2,
+        decks: 8,
+        soft17: 'hit',
+        speed: 'normal',
+        showHint: false
+      };
+
+      let stats = {
+        hands: 0,
+        wins: 0,
+        blackjacks: 0,
+        net: 0,
+        totalWagered: 0,
+        totalReturned: 0,
+        purchases: 0
+      };
+
+      let inventory = {
+        unlocked: ['av_default', 'theme_emerald', 'cb_classic'],
+        equippedAvatar: 'player_default',
+        equippedTheme: '',
+        equippedCardBack: '',
+        perks: { cashback: 0, winBoost: 0 }
+      };
+
+      let activeShopTab = 'chips';
+
+      let gameMode = 'offline'; // 'offline' | 'online' | 'local_mp' | 'ws_online'
+      let wsConn = null;
+      let wsServerUrl = '';
+      let wsClientId = 'p_' + Math.random().toString(36).slice(2, 9);
+      let wsRoomState = null;
+      let activeOnlineRoom = null;
+      let chatMessages = [];
+      let localHumans = [
+        { name: 'Игрок 1', balance: 1000, bet: 25, hands: [], avatarKey: 'player_default' },
+        { name: 'Игрок 2', balance: 1000, bet: 25, hands: [], avatarKey: 'av_agent' }
+      ];
+      let activeLocalIdx = 0;
+      let activeOnlineTab = 'rooms';
+
+      let state = {
+        phase: 'betting',
+        shoe: [],
+        runningCount: 0,
+        playerBalance: 1000,
+        currentBet: 0,
+        lastBet: 25,
+        insuranceBet: 0,
+        dealerHand: [],
+        dealerRevealed: false,
+        playerHands: [],
+        activePlayerHandIdx: 0,
+        bots: [],
+        activeBotIdx: -1,
+        banner: 'Сделайте ставку фишками ниже и нажмите «Раздать»'
+      };
+
+      const BET_TIMER_SECONDS = 12;
+      function getTurnLimit() { return gameMode === 'local_mp' ? 12 : 7; }
+      let betTimeLeft = BET_TIMER_SECONDS;
+      let turnTimeLeft = 7;
+      let betInterval = null;
+      let turnInterval = null;
+      let pendingTimers = [];
+      let toastTimer = null;
+
+      function showToast(msg) {
+        const el = document.getElementById('uiToast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+      }
+
+      function hideTimerEl() {
+        const wrap = document.getElementById('uiBetTimerWrap');
+        if (wrap) {
+          wrap.classList.remove('visible');
+          wrap.style.display = 'none';
+        }
+      }
+
+      function stopBetTimer() {
+        if (betInterval) { clearInterval(betInterval); betInterval = null; }
+        hideTimerEl();
+      }
+
+      function stopTurnTimer() {
+        if (turnInterval) { clearInterval(turnInterval); turnInterval = null; }
+        if (state.phase !== 'betting') hideTimerEl();
+      }
+
+      function clearTimers() {
+        stopBetTimer();
+        stopTurnTimer();
+        pendingTimers.forEach(id => clearTimeout(id));
+        pendingTimers = [];
+      }
+
+      function updateBetTimerUI() {
+        const wrap = document.getElementById('uiBetTimerWrap');
+        const fillEl = document.getElementById('uiBetTimerFill');
+        if (!wrap) return;
+        const isBet = state.phase === 'betting';
+        const isTurn = (state.phase === 'playerTurn' || state.phase === 'insurance') && state.playerHands.length > 0;
+        const shouldShow = isBet || isTurn;
+        wrap.classList.toggle('visible', shouldShow);
+        wrap.style.display = shouldShow ? 'inline-flex' : 'none';
+        if (!shouldShow) return;
+        const labelSpan = wrap.querySelector('span');
+        if (isBet) {
+          const betActor = gameMode === 'local_mp' ? `Ставка (${localHumans[activeLocalIdx]?.name}): ` : 'До раздачи: ';
+          labelSpan.innerHTML = `⏱ ${betActor}<strong id="uiBetTimerSec">${betTimeLeft}</strong>с`;
+          fillEl.style.width = `${Math.max(0, (betTimeLeft / BET_TIMER_SECONDS) * 100)}%`;
+          fillEl.style.background = 'linear-gradient(90deg, #eab308, #22c55e)';
+        } else if (isTurn) {
+          const turnActor = (gameMode === 'local_mp' && state.playerHands[state.activePlayerHandIdx])
+            ? `Ход (${localHumans[state.playerHands[state.activePlayerHandIdx].ownerIdx]?.name}): `
+            : 'Ваш ход: ';
+          labelSpan.innerHTML = `⏳ ${turnActor}<strong id="uiBetTimerSec">${turnTimeLeft}</strong>с`;
+          fillEl.style.width = `${Math.max(0, (turnTimeLeft / getTurnLimit()) * 100)}%`;
+          fillEl.style.background = turnTimeLeft <= 2
+            ? 'linear-gradient(90deg, #ef4444, #f97316)'
+            : 'linear-gradient(90deg, #38bdf8, #eab308)';
+        }
+      }
+
+      function startTurnTimer() {
+        stopTurnTimer();
+        turnTimeLeft = getTurnLimit();
+        updateBetTimerUI();
+        turnInterval = setInterval(() => {
+          if (state.phase !== 'playerTurn' && state.phase !== 'insurance') {
+            stopTurnTimer();
+            return;
+          }
+          turnTimeLeft -= 1;
+          updateBetTimerUI();
+          if (turnTimeLeft <= 0) {
+            stopTurnTimer();
+            if (state.phase === 'insurance') resolveInsurance(false);
+            else if (state.phase === 'playerTurn') playerStand();
+          }
+        }, 1000);
+      }
+
+      function startBetTimer() {
+        stopBetTimer();
+        betTimeLeft = BET_TIMER_SECONDS;
+        updateBetTimerUI();
+        betInterval = setInterval(() => {
+          if (state.phase !== 'betting') {
+            stopBetTimer();
+            return;
+          }
+          betTimeLeft -= 1;
+          updateBetTimerUI();
+          if (betTimeLeft <= 0) {
+            stopBetTimer();
+            onBetTimerExpired();
+          }
+        }, 1000);
+      }
+
+      function advanceLocalBettor(fromTimer = false) {
+        if (state.phase !== 'betting' || gameMode !== 'local_mp') return;
+        if (activeLocalIdx < localHumans.length - 1) {
+          activeLocalIdx += 1;
+          state.banner = `Очередь ставки: ${localHumans[activeLocalIdx].name}`;
+          render();
+          startBetTimer();
+        } else {
+          if (localHumans.some(h => h.bet > 0)) {
+            startRound(true);
+          } else {
+            activeLocalIdx = 0;
+            state.banner = 'Никто не поставил — очередь возвращается к Игроку 1';
+            render();
+            startBetTimer();
+          }
+        }
+      }
+
+      function onBetTimerExpired() {
+        if (state.phase !== 'betting') return;
+        if (gameMode === 'local_mp') {
+          advanceLocalBettor(true);
+          return;
+        }
+        const hasPlayerBet = state.currentBet > 0;
+        if (!hasPlayerBet && state.bots.length === 0) {
+          startBetTimer();
+          return;
+        }
+        startRound(true);
+      }
+
+      function wait(ms) {
+        const factor = settings.speed === 'fast' ? 0.65 : 1.45;
+        return new Promise(resolve => {
+          const id = setTimeout(resolve, Math.round(ms * factor));
+          pendingTimers.push(id);
+        });
+      }
+
+      function waitExact(ms) {
+        return new Promise(resolve => {
+          const id = setTimeout(resolve, ms);
+          pendingTimers.push(id);
+        });
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            playerBalance: state.playerBalance,
+            lastBet: state.lastBet,
+            settings,
+            wsServerUrl,
+            stats,
+            inventory
+          }));
+        } catch (_) {}
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return;
+          const parsed = JSON.parse(raw);
+          if (typeof parsed.playerBalance === 'number' && parsed.playerBalance >= 0) state.playerBalance = parsed.playerBalance;
+          if (typeof parsed.lastBet === 'number' && parsed.lastBet > 0) state.lastBet = parsed.lastBet;
+          if (parsed.settings) settings = { ...settings, ...parsed.settings };
+          if (typeof parsed.wsServerUrl === 'string') wsServerUrl = parsed.wsServerUrl;
+          if (parsed.stats) stats = { ...stats, ...parsed.stats };
+          if (parsed.inventory) {
+            inventory = {
+              ...inventory,
+              ...parsed.inventory,
+              perks: { ...inventory.perks, ...(parsed.inventory.perks || {}) }
+            };
+          }
+        } catch (_) {}
+      }
+
+      function applyCosmetics() {
+        document.body.className = '';
+        if (inventory.equippedTheme) document.body.classList.add(inventory.equippedTheme);
+        if (inventory.equippedCardBack) document.body.classList.add(inventory.equippedCardBack);
+      }
+
+      // --- Shoe & Cards ---
+      function buildShoe() {
+        const deck = [];
+        for (let d = 0; d < settings.decks; d++) {
+          for (const suit of SUITS) {
+            for (const rank of RANKS) {
+              deck.push({ rank, suit: suit.sym, color: suit.color });
+            }
+          }
+        }
+        for (let i = deck.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [deck[i], deck[j]] = [deck[j], deck[i]];
+        }
+        state.shoe = deck;
+        state.runningCount = 0;
+      }
+
+      function pulseDealer() {
+        const av = document.getElementById('uiDealerAvatar');
+        if (!av) return;
+        av.classList.remove('dealing');
+        void av.offsetWidth;
+        av.classList.add('dealing');
+      }
+
+      function drawCard(countVisible = true) {
+        if (state.shoe.length < 15) buildShoe();
+        const card = state.shoe.pop();
+        if (countVisible) updateHiLo(card);
+        card.isNew = true;
+        pulseDealer();
+        sfx.card();
+        return card;
+      }
+
+      function updateHiLo(card) {
+        if (['2', '3', '4', '5', '6'].includes(card.rank)) state.runningCount += 1;
+        else if (['10', 'J', 'Q', 'K', 'A'].includes(card.rank)) state.runningCount -= 1;
+      }
+
+      function cardPoint(rank) {
+        if (rank === 'A') return 11;
+        if (['K', 'Q', 'J', '10'].includes(rank)) return 10;
+        return parseInt(rank, 10);
+      }
+
+      function evalHand(cards) {
+        let total = 0;
+        let aces = 0;
+        for (const c of cards) {
+          if (c.rank === 'A') { aces += 1; total += 11; }
+          else total += cardPoint(c.rank);
+        }
+        while (total > 21 && aces > 0) { total -= 10; aces -= 1; }
+        const isSoft = aces > 0 && total <= 21;
+        const isBlackjack = cards.length === 2 && total === 21;
+        return { total, isSoft, isBust: total > 21, isBlackjack };
+      }
+
+      function formatScore(cards, hiddenHole = false) {
+        if (cards.length === 0) return '0';
+        if (hiddenHole) return String(cardPoint(cards[0].rank));
+        const res = evalHand(cards);
+        if (res.isBlackjack) return '21 (BJ)';
+        if (res.isSoft && res.total < 21) return `${res.total - 10} / ${res.total}`;
+        return String(res.total);
+      }
+
+      function getBasicStrategyMove(hand, dealerUpCard, canDouble, canSplit) {
+        const upVal = cardPoint(dealerUpCard.rank);
+        const cards = hand.cards;
+        const info = evalHand(cards);
+
+        if (canSplit && cards.length === 2 && cardPoint(cards[0].rank) === cardPoint(cards[1].rank)) {
+          const pairVal = cardPoint(cards[0].rank);
+          if (pairVal === 11 || pairVal === 8) return { code: 'split', label: 'Сплит (всегда делите Тузы и 8-ки)' };
+          if (pairVal === 9 && ![7, 10, 11].includes(upVal)) return { code: 'split', label: 'Сплит (9 против ' + dealerUpCard.rank + ')' };
+          if (pairVal === 7 && upVal <= 7) return { code: 'split', label: 'Сплит (7 против ' + dealerUpCard.rank + ')' };
+          if (pairVal === 6 && upVal <= 6) return { code: 'split', label: 'Сплит (6 против ' + dealerUpCard.rank + ')' };
+          if ((pairVal === 2 || pairVal === 3) && upVal <= 7) return { code: 'split', label: 'Сплит (мелкая пара против ' + dealerUpCard.rank + ')' };
+        }
+
+        if (info.isSoft) {
+          const t = info.total;
+          if (t >= 19) return { code: 'stand', label: 'Стоп (сильная мягкая рука)' };
+          if (t === 18) {
+            if (canDouble && upVal >= 3 && upVal <= 6) return { code: 'double', label: 'Удвоить (мягкие 18 против слабой карты)' };
+            if ([2, 7, 8].includes(upVal)) return { code: 'stand', label: 'Стоп (мягкие 18)' };
+            return { code: 'hit', label: 'Взять (мягкие 18 против сильной карты)' };
+          }
+          if (canDouble && ((t === 17 && upVal >= 3 && upVal <= 6) || ((t === 15 || t === 16) && upVal >= 4 && upVal <= 6) || ((t === 13 || t === 14) && (upVal === 5 || upVal === 6)))) {
+            return { code: 'double', label: 'Удвоить (мягкая рука против ' + dealerUpCard.rank + ')' };
+          }
+          return { code: 'hit', label: 'Взять (мягкая рука, без риска перебора)' };
+        }
+
+        const t = info.total;
+        if (t >= 17) return { code: 'stand', label: 'Стоп (17+ очков)' };
+        if (t >= 13 && t <= 16) {
+          return upVal <= 6
+            ? { code: 'stand', label: 'Стоп (у крупье слабая карта ' + dealerUpCard.rank + ')' }
+            : { code: 'hit', label: 'Взять (у крупье сильная карта ' + dealerUpCard.rank + ')' };
+        }
+        if (t === 12) {
+          return (upVal >= 4 && upVal <= 6)
+            ? { code: 'stand', label: 'Стоп (12 против ' + dealerUpCard.rank + ')' }
+            : { code: 'hit', label: 'Взять (12 против ' + dealerUpCard.rank + ')' };
+        }
+        if (t === 11) return canDouble ? { code: 'double', label: 'Удвоить (11 очков)' } : { code: 'hit', label: 'Взять (11 очков)' };
+        if (t === 10) return (canDouble && upVal <= 9) ? { code: 'double', label: 'Удвоить (10 против ' + dealerUpCard.rank + ')' } : { code: 'hit', label: 'Взять (10 очков)' };
+        if (t === 9 && canDouble && upVal >= 3 && upVal <= 6) return { code: 'double', label: 'Удвоить (9 против ' + dealerUpCard.rank + ')' };
+        return { code: 'hit', label: 'Взять (мало очков)' };
+      }
+
+      function decideBotAction(bot, dealerUpCard) {
+        const info = evalHand(bot.cards);
+        const upVal = cardPoint(dealerUpCard.rank);
+        const canDouble = bot.cards.length === 2 && bot.bank >= bot.bet;
+
+        if (bot.strategy === 'cautious') {
+          if (info.total >= 15) return 'stand';
+          if (info.total >= 12 && upVal <= 6) return 'stand';
+          return 'hit';
+        }
+        if (bot.strategy === 'aggressive') {
+          if (canDouble && (info.total === 10 || info.total === 11 || (info.total === 9 && upVal <= 7))) return 'double';
+          if (info.isSoft && info.total <= 18) return 'hit';
+          if (info.total < 17) return 'hit';
+          return 'stand';
+        }
+        const rec = getBasicStrategyMove({ cards: bot.cards }, dealerUpCard, canDouble, false);
+        return rec.code === 'split' ? 'hit' : rec.code;
+      }
+
+      function initBots() {
+        if (gameMode === 'local_mp') {
+          state.bots = [];
+          return;
+        }
+        if (gameMode === 'online' && activeOnlineRoom) {
+          state.bots = activeOnlineRoom.players.map(p => ({
+            ...p, cards: [], bet: 0, doubled: false, outcome: null, thought: ''
+          }));
+          return;
+        }
+        state.bots = BOT_PROFILES.slice(0, settings.botCount).map(p => ({
+          ...p, cards: [], bet: 0, doubled: false, outcome: null, thought: ''
+        }));
+      }
+
+      // --- Betting Controls ---
+      function getBettingTarget() {
+        if (gameMode === 'local_mp') return localHumans[activeLocalIdx];
+        return null;
+      }
+
+      function addChip(amount) {
+        if (state.phase !== 'betting') return;
+        if (gameMode === 'ws_online') { sfx.chip(); sendWS({ type: 'bet', amount }); return; }
+        const lp = getBettingTarget();
+        if (lp) {
+          if (lp.balance < amount) { state.banner = `${lp.name}: недостаточно средств!`; render(); return; }
+          sfx.chip(); lp.balance -= amount; lp.bet += amount; render(); return;
+        }
+        if (state.playerBalance < amount) { state.banner = 'Недостаточно средств для такой фишки!'; render(); return; }
+        sfx.chip(); state.playerBalance -= amount; state.currentBet += amount;
+        state.banner = 'Нажмите «Раздать» или скорректируйте ставку'; render();
+      }
+
+      function halfBet() {
+        if (state.phase !== 'betting') return;
+        const lp = getBettingTarget();
+        if (lp) {
+          if (lp.bet < 2) return;
+          sfx.chip(); const nb = Math.max(1, Math.floor(lp.bet / 2)); lp.balance += (lp.bet - nb); lp.bet = nb; render(); return;
+        }
+        if (state.currentBet < 2) return;
+        sfx.chip(); const newBet = Math.max(1, Math.floor(state.currentBet / 2));
+        state.playerBalance += (state.currentBet - newBet); state.currentBet = newBet; render();
+      }
+
+      function doubleBet() {
+        if (state.phase !== 'betting') return;
+        const lp = getBettingTarget();
+        if (lp) {
+          const add = Math.min(lp.bet, lp.balance); if (add <= 0) return;
+          sfx.chip(); lp.balance -= add; lp.bet += add; render(); return;
+        }
+        if (state.currentBet <= 0) return;
+        const add = Math.min(state.currentBet, state.playerBalance); if (add <= 0) return;
+        sfx.chip(); state.playerBalance -= add; state.currentBet += add; render();
+      }
+
+      function applyCustomBet() {
+        if (state.phase !== 'betting') return;
+        const input = document.getElementById('customBetInput');
+        const val = parseInt(input.value, 10);
+        if (!val || val < 1) { showToast('Введите сумму от $1'); return; }
+        const lp = getBettingTarget();
+        if (lp) {
+          const avail = lp.balance + lp.bet; const t = Math.min(val, avail); if (t < 1) return;
+          sfx.chip(); lp.balance = avail - t; lp.bet = t; input.value = ''; render(); return;
+        }
+        const totalAvail = state.playerBalance + state.currentBet;
+        const target = Math.min(val, totalAvail);
+        if (target < 1) { showToast('Баланс пуст — пополните в Магазине!'); return; }
+        sfx.chip(); state.playerBalance = totalAvail - target; state.currentBet = target;
+        input.value = ''; state.banner = `Ставка $${target} установлена`; render();
+      }
+
+      function clearBet() {
+        if (state.phase !== 'betting') return;
+        if (gameMode === 'ws_online') { sfx.chip(); sendWS({ type: 'clear_bet' }); return; }
+        const lp = getBettingTarget();
+        if (lp) { if (lp.bet === 0) return; sfx.chip(); lp.balance += lp.bet; lp.bet = 0; render(); return; }
+        if (state.currentBet === 0) return;
+        sfx.chip(); state.playerBalance += state.currentBet; state.currentBet = 0;
+        state.banner = 'Сделайте ставку фишками ниже'; render();
+      }
+
+      function rebet() {
+        if (state.phase !== 'betting') return;
+        const lp = getBettingTarget();
+        if (lp) {
+          clearBet(); const t = Math.min(25, lp.balance); if (t <= 0) return;
+          sfx.chip(); lp.balance -= t; lp.bet = t; render(); return;
+        }
+        clearBet();
+        const target = Math.min(state.lastBet || 25, state.playerBalance);
+        if (target <= 0) { state.banner = 'Баланс пуст — нажмите +$1000 или зайдите в Магазин'; render(); return; }
+        sfx.chip(); state.playerBalance -= target; state.currentBet = target;
+        state.banner = `Ставка $${target} установлена. Нажмите «Раздать»`; render();
+      }
+
+      function allIn() {
+        if (state.phase !== 'betting') return;
+        const lp = getBettingTarget();
+        if (lp) { if (lp.balance <= 0) return; sfx.chip(); lp.bet += lp.balance; lp.balance = 0; render(); return; }
+        if (state.playerBalance <= 0) return;
+        sfx.chip(); state.currentBet += state.playerBalance; state.playerBalance = 0;
+        state.banner = `Ва-банк: $${state.currentBet}! Удачи!`; render();
+      }
+
+      function topUpBalance() {
+        if (state.phase !== 'betting') return;
+        sfx.win();
+        state.playerBalance += 1000;
+        state.banner = 'Баланс пополнен на $1000!';
+        saveState();
+        render();
+        if (document.getElementById('modalOnline')?.classList.contains('open') && activeOnlineTab === 'leaders') {
+          renderOnlineModal();
+        }
+      }
+
+      // --- Round Flow ---
+      async function startRound(autoFromTimer = false) {
+        if (state.phase !== 'betting') return;
+        if (!autoFromTimer) {
+          if (gameMode === 'local_mp') {
+            if (localHumans.every(h => h.bet <= 0)) {
+              state.banner = 'Сделайте ставку хотя бы одному игроку!';
+              render();
+              return;
+            }
+          } else if (state.currentBet <= 0) {
+            state.banner = 'Сделайте ставку фишками или дождитесь раунда ботов';
+            render();
+            return;
+          }
+        }
+        if (gameMode === 'online' && activeOnlineRoom && state.currentBet > 0 && state.currentBet < activeOnlineRoom.minBet) {
+          if (autoFromTimer) {
+            // Refund under-min bet if timer expired
+            state.playerBalance += state.currentBet;
+            state.currentBet = 0;
+          } else {
+            state.banner = `Минимальная ставка за этим столом: $${activeOnlineRoom.minBet}`;
+            render();
+            return;
+          }
+        }
+
+        clearTimers();
+        if (state.currentBet > 0) state.lastBet = state.currentBet;
+        state.insuranceBet = 0;
+        state.dealerRevealed = false;
+        state.dealerHand = [];
+        state.activeBotIdx = -1;
+        state.activePlayerHandIdx = 0;
+
+        if (state.shoe.length < settings.decks * 52 * 0.25) buildShoe();
+
+        for (const bot of state.bots) {
+          if (bot.bank < 25) bot.bank += 2000;
+          const minB = (gameMode === 'online' && activeOnlineRoom) ? activeOnlineRoom.minBet : 10;
+          let pool = [minB, minB * 2, minB * 3];
+          if (bot.strategy === 'aggressive') pool = [minB, minB * 2, minB * 4, minB * 6];
+          else if (bot.strategy === 'pro') pool = state.runningCount >= 2 ? [minB * 4, minB * 8] : [minB, minB * 2];
+          const bBet = Math.min(pool[Math.floor(Math.random() * pool.length)], bot.bank);
+          bot.bank -= bBet;
+          bot.bet = bBet;
+          bot.cards = [];
+          bot.doubled = false;
+          bot.outcome = null;
+          bot.thought = `Ставка $${bBet}`;
+        }
+
+        if (gameMode === 'local_mp') {
+          state.playerHands = localHumans
+            .map((lh, i) => ({ lh, i }))
+            .filter(x => x.lh.bet > 0)
+            .map(x => ({
+              cards: [], bet: x.lh.bet, doubled: false, done: false, outcome: null, isSplitAces: false, ownerIdx: x.i
+            }));
+        } else if (state.currentBet > 0) {
+          state.playerHands = [{
+            cards: [], bet: state.currentBet, doubled: false, done: false, outcome: null, isSplitAces: false, ownerIdx: 0
+          }];
+        } else {
+          state.playerHands = [];
+        }
+
+        state.phase = 'dealing';
+        ysdkGameplayStart();
+        state.banner = state.playerHands.length > 0 ? 'Раздача карт...' : 'Раунд без вашего участия (наблюдение)...';
+        render();
+
+        for (let r = 0; r < 2; r++) {
+          for (const bot of state.bots) {
+            await wait(520);
+            bot.cards.push(drawCard(true));
+            render();
+          }
+          for (const ph of state.playerHands) {
+            await wait(520);
+            ph.cards.push(drawCard(true));
+            render();
+          }
+          await wait(520);
+          const isHole = r === 1;
+          state.dealerHand.push(drawCard(!isHole));
+          render();
+        }
+
+        if (gameMode === 'online' && state.bots.length > 0 && Math.random() < 0.45) {
+          const speaker = state.bots[Math.floor(Math.random() * state.bots.length)];
+          pushChat(speaker.name, CHAT_PHRASES[Math.floor(Math.random() * CHAT_PHRASES.length)]);
+        }
+
+        if (state.playerHands.length > 0 && state.dealerHand[0].rank === 'A' && state.playerBalance >= Math.floor(state.currentBet / 2)) {
+          state.phase = 'insurance';
+          state.banner = 'У крупье Туз! Хотите взять страховку? (7 сек)';
+          render();
+          startTurnTimer();
+          return;
+        }
+
+        await checkNaturalBlackjacks();
+      }
+
+      async function resolveInsurance(take) {
+        if (state.phase !== 'insurance') return;
+        stopTurnTimer();
+        if (take) {
+          const ins = Math.floor(state.currentBet / 2);
+          state.playerBalance -= ins;
+          state.insuranceBet = ins;
+          sfx.chip();
+        }
+        await checkNaturalBlackjacks();
+      }
+
+      async function checkNaturalBlackjacks() {
+        const dealerBJ = evalHand(state.dealerHand).isBlackjack;
+        const playerHasHands = state.playerHands.length > 0;
+        const playerBJ = playerHasHands && evalHand(state.playerHands[0].cards).isBlackjack;
+
+        if (dealerBJ) {
+          state.dealerRevealed = true;
+          updateHiLo(state.dealerHand[1]);
+          state.banner = 'У крупье Блэкджек!';
+          render();
+          await wait(900);
+          finishRound();
+          return;
+        }
+
+        if (!playerHasHands) {
+          await runBotsTurn();
+          return;
+        }
+
+        if (playerBJ && state.playerHands.length === 1) {
+          state.playerHands[0].done = true;
+          state.banner = 'БЛЭКДЖЕК! Поздравляем!';
+          sfx.bj();
+          render();
+          await wait(800);
+          await runBotsTurn();
+          return;
+        }
+
+        state.phase = 'playerTurn';
+        state.banner = gameMode === 'local_mp'
+          ? `Ход: ${localHumans[state.playerHands[state.activePlayerHandIdx].ownerIdx].name} (12 сек)`
+          : 'Ваш ход! Выберите действие (7 сек)';
+        render();
+        startTurnTimer();
+      }
+
+      async function playerHit() {
+        if (state.phase !== 'playerTurn') return;
+        if (gameMode === 'ws_online') { sendWS({ type: 'hit' }); return; }
+        const hand = state.playerHands[state.activePlayerHandIdx];
+        hand.cards.push(drawCard(true));
+        const info = evalHand(hand.cards);
+        if (info.isBust || info.total === 21) {
+          hand.done = true;
+          if (info.isBust) sfx.lose();
+          await advancePlayerHand();
+        } else {
+          render();
+          startTurnTimer();
+        }
+      }
+
+      async function playerStand() {
+        if (state.phase !== 'playerTurn') return;
+        if (gameMode === 'ws_online') { sendWS({ type: 'stand' }); return; }
+        state.playerHands[state.activePlayerHandIdx].done = true;
+        await advancePlayerHand();
+      }
+
+      async function playerDouble() {
+        if (state.phase !== 'playerTurn') return;
+        if (gameMode === 'ws_online') { sendWS({ type: 'double' }); return; }
+        const hand = state.playerHands[state.activePlayerHandIdx];
+        const bal = gameMode === 'local_mp' ? localHumans[hand.ownerIdx].balance : state.playerBalance;
+        if (hand.cards.length !== 2 || bal < hand.bet) return;
+        sfx.chip();
+        if (gameMode === 'local_mp') localHumans[hand.ownerIdx].balance -= hand.bet;
+        else state.playerBalance -= hand.bet;
+        hand.bet *= 2;
+        hand.doubled = true;
+        hand.cards.push(drawCard(true));
+        hand.done = true;
+        if (evalHand(hand.cards).isBust) sfx.lose();
+        await advancePlayerHand();
+      }
+
+      async function playerSplit() {
+        if (state.phase !== 'playerTurn') return;
+        const idx = state.activePlayerHandIdx;
+        const hand = state.playerHands[idx];
+        const bal = gameMode === 'local_mp' ? localHumans[hand.ownerIdx].balance : state.playerBalance;
+        if (
+          state.playerHands.length >= 6 || hand.cards.length !== 2 ||
+          cardPoint(hand.cards[0].rank) !== cardPoint(hand.cards[1].rank) ||
+          bal < hand.bet
+        ) return;
+
+        sfx.chip();
+        if (gameMode === 'local_mp') localHumans[hand.ownerIdx].balance -= hand.bet;
+        else state.playerBalance -= hand.bet;
+        const splitAces = hand.cards[0].rank === 'A' && hand.cards[1].rank === 'A';
+        const h1 = { cards: [hand.cards[0], drawCard(true)], bet: hand.bet, doubled: false, done: splitAces, outcome: null, isSplitAces: splitAces, ownerIdx: hand.ownerIdx };
+        const h2 = { cards: [hand.cards[1], drawCard(true)], bet: hand.bet, doubled: false, done: splitAces, outcome: null, isSplitAces: splitAces, ownerIdx: hand.ownerIdx };
+        state.playerHands.splice(idx, 1, h1, h2);
+        render();
+
+        if (splitAces) { stopTurnTimer(); await wait(650); await runBotsTurn(); }
+        else startTurnTimer();
+      }
+
+      async function advancePlayerHand() {
+        const nextIdx = state.playerHands.findIndex((h, i) => i > state.activePlayerHandIdx && !h.done);
+        if (nextIdx !== -1) {
+          state.activePlayerHandIdx = nextIdx;
+          if (gameMode === 'local_mp') {
+            state.banner = `Ход: ${localHumans[state.playerHands[nextIdx].ownerIdx].name} (12 сек)`;
+          }
+          render();
+          startTurnTimer();
+          return;
+        }
+        stopTurnTimer();
+        await runBotsTurn();
+      }
+
+      async function runBotsTurn() {
+        if (state.bots.length === 0) { await runDealerTurn(); return; }
+
+        state.phase = 'botsTurn';
+        for (let i = 0; i < state.bots.length; i++) {
+          const bot = state.bots[i];
+          state.activeBotIdx = i;
+          if (evalHand(bot.cards).isBlackjack) {
+            bot.thought = 'Блэкджек!';
+            render();
+            await wait(700);
+            continue;
+          }
+
+          while (true) {
+            const info = evalHand(bot.cards);
+            if (info.isBust || info.total === 21) break;
+            bot.thought = 'Думает...';
+            render();
+            await waitExact(settings.speed === 'fast' ? 900 : 2000);
+            const action = decideBotAction(bot, state.dealerHand[0]);
+            if (action === 'stand') { bot.thought = 'Стоп'; render(); await wait(600); break; }
+            if (action === 'double' && bot.bank >= bot.bet) {
+              bot.bank -= bot.bet; bot.bet *= 2; bot.doubled = true;
+              bot.thought = 'Удваивает!'; bot.cards.push(drawCard(true));
+              render(); await wait(700); break;
+            }
+            bot.thought = 'Берёт карту...'; bot.cards.push(drawCard(true));
+            render(); await wait(700);
+          }
+          if (evalHand(bot.cards).isBust) bot.thought = 'Перебор!';
+        }
+        state.activeBotIdx = -1;
+        await runDealerTurn();
+      }
+
+      async function runDealerTurn() {
+        state.phase = 'dealerTurn';
+        state.dealerRevealed = true;
+        updateHiLo(state.dealerHand[1]);
+        state.banner = 'Ход крупье...';
+        sfx.card();
+        render();
+        await wait(850);
+
+        const anyAlive =
+          state.playerHands.some(h => !evalHand(h.cards).isBust && !evalHand(h.cards).isBlackjack) ||
+          state.bots.some(b => !evalHand(b.cards).isBust && !evalHand(b.cards).isBlackjack);
+
+        if (anyAlive) {
+          while (true) {
+            const dInfo = evalHand(state.dealerHand);
+            const mustHit = dInfo.total < 17 || (settings.soft17 === 'hit' && dInfo.total === 17 && dInfo.isSoft);
+            if (!mustHit) break;
+            state.dealerHand.push(drawCard(true));
+            render();
+            await wait(850);
+          }
+        }
+        finishRound();
+      }
+
+      function settleHand(hand, dealerInfo, allowBJ = true) {
+        const pInfo = evalHand(hand.cards);
+        const bjMult = 2.5;
+        const bjTag = 'Блэкджек! 3:2';
+
+        if (pInfo.isBust) return { outcome: 'bust', label: 'Перебор', payout: 0 };
+        if (allowBJ && pInfo.isBlackjack && !dealerInfo.isBlackjack) {
+          return { outcome: 'blackjack', label: bjTag, payout: Math.round(hand.bet * bjMult) };
+        }
+        if (dealerInfo.isBlackjack && !(allowBJ && pInfo.isBlackjack)) {
+          return { outcome: 'lose', label: 'Проигрыш', payout: 0 };
+        }
+        if (dealerInfo.isBust || pInfo.total > dealerInfo.total) {
+          return { outcome: 'win', label: 'Победа!', payout: hand.bet * 2 };
+        }
+        if (pInfo.total === dealerInfo.total) {
+          return { outcome: 'push', label: 'Ничья', payout: hand.bet };
+        }
+        return { outcome: 'lose', label: 'Проигрыш', payout: 0 };
+      }
+
+      function finishRound() {
+        state.phase = 'payout';
+        ysdkGameplayStop();
+        const dInfo = evalHand(state.dealerHand);
+
+        let insText = '';
+        if (state.insuranceBet > 0) {
+          if (dInfo.isBlackjack) {
+            state.playerBalance += state.insuranceBet * 3;
+            insText = ` (Страховка: +$${state.insuranceBet * 2})`;
+          } else {
+            insText = ' (Страховка сгорела)';
+          }
+        }
+
+        let totalStake = state.insuranceBet;
+        let totalReturn = dInfo.isBlackjack ? state.insuranceBet * 3 : 0;
+        let anyWin = false;
+        let anyBJ = false;
+
+        const hasCashback = inventory.perks.cashback > 0;
+        const hasWinBoost = inventory.perks.winBoost > 0;
+
+        state.playerHands.forEach(h => {
+          totalStake += h.bet;
+          const allowBJ = state.playerHands.length === 1;
+          const res = settleHand(h, dInfo, allowBJ);
+          let payout = res.payout;
+
+          if ((res.outcome === 'win' || res.outcome === 'blackjack') && hasWinBoost) {
+            const bonus = Math.round((payout - h.bet) * 0.15);
+            payout += bonus;
+            res.label += ` (+$${bonus})`;
+          } else if ((res.outcome === 'lose' || res.outcome === 'bust') && hasCashback) {
+            const cb = Math.round(h.bet * 0.15);
+            payout += cb;
+            res.label += ` (Кэшбэк +$${cb})`;
+          }
+
+          h.outcome = res.outcome;
+          h.outcomeLabel = res.label;
+          if (gameMode === 'local_mp') localHumans[h.ownerIdx].balance += payout;
+          else state.playerBalance += payout;
+          totalReturn += payout;
+          if (res.outcome === 'win' || res.outcome === 'blackjack') anyWin = true;
+          if (res.outcome === 'blackjack') anyBJ = true;
+
+          stats.hands += 1;
+          if (res.outcome === 'win' || res.outcome === 'blackjack') stats.wins += 1;
+          if (res.outcome === 'blackjack') stats.blackjacks += 1;
+        });
+
+        if (state.playerHands.length > 0) {
+          if (hasCashback) inventory.perks.cashback -= 1;
+          if (hasWinBoost) inventory.perks.winBoost -= 1;
+          stats.totalWagered += totalStake;
+          stats.totalReturned += totalReturn;
+          stats.net += (totalReturn - totalStake);
+        }
+
+        const net = totalReturn - totalStake;
+
+        for (const bot of state.bots) {
+          const res = settleHand(bot, dInfo, true);
+          bot.outcome = res.outcome;
+          bot.thought = res.label;
+          bot.bank += res.payout;
+          if (res.outcome === 'win' || res.outcome === 'blackjack') {
+            bot.wins = (bot.wins || 0) + 1;
+          }
+        }
+        syncYandexLeaderboard();
+
+        if (state.playerHands.length > 0) {
+          if (anyBJ) sfx.bj();
+          else if (net > 0) sfx.win();
+          else if (net === 0 && !anyWin) sfx.push();
+          else sfx.lose();
+          const netStr = net > 0 ? `+$${net}` : net < 0 ? `-$${Math.abs(net)}` : '$0';
+          state.banner = `Раунд завершён! Итог: ${netStr}${insText}`;
+        } else {
+          state.banner = 'Раунд ботов завершён! Следующая раздача через пару секунд...';
+        }
+
+        state.currentBet = 0;
+        saveState();
+        render();
+
+        const nextId = setTimeout(() => {
+          if (state.phase === 'payout') prepareNextRound();
+        }, 3200);
+        pendingTimers.push(nextId);
+      }
+
+      function prepareNextRound() {
+        if (state.phase !== 'payout') return;
+        clearTimers();
+        if (gameMode === 'offline' && state.bots.length !== settings.botCount) initBots();
+        state.phase = 'betting';
+        state.dealerHand = [];
+        state.dealerRevealed = false;
+        state.playerHands = [];
+        state.insuranceBet = 0;
+        state.bots.forEach(b => { b.cards = []; b.bet = 0; b.outcome = null; b.thought = ''; });
+        if (gameMode === 'local_mp') {
+          localHumans.forEach(lh => { if (lh.balance < 1) lh.balance = 1000; lh.bet = 0; });
+          activeLocalIdx = 0;
+        }
+        state.banner = state.playerBalance > 0
+          ? 'Приём ставок — выберите фишки или дождитесь раздачи'
+          : 'Баланс пуст! Нажмите +$1000 или откройте Магазин';
+        render();
+        startBetTimer();
+      }
+
+
+
+
+      // --- VK Games (VK Bridge) Integration (with safe offline fallback) ---
+      let vkReady = false;
+      let vkUserName = 'Вы (Игрок)';
+      function initVKBridge() {
+        if (typeof window.vkBridge !== 'undefined' && typeof window.vkBridge.send === 'function') {
+          window.vkBridge.send('VKWebAppInit').then(() => {
+            vkReady = true;
+            window.vkBridge.send('VKWebAppCheckNativeAds', { ad_format: 'reward' }).catch(() => {});
+            window.vkBridge.send('VKWebAppGetUserInfo').then(u => {
+              if (u && u.first_name) vkUserName = `${u.first_name} ${u.last_name || ''}`.trim();
+            }).catch(() => {});
+          }).catch(() => {});
+        }
+      }
+
+      function openVKLeaderboard() {
+        if (vkReady && window.vkBridge) {
+          window.vkBridge.send('VKWebAppShowLeaderBoardBox', {
+            user_result: getPlayerRating()
+          }).catch(() => showToast('Лидерборд ВКонтакте доступен только внутри VK Games'));
+        } else {
+          showToast('Лидерборд ВКонтакте откроется после загрузки игры в VK Games');
+        }
+      }
+
+      // --- Yandex Games SDK Integration (with safe offline fallback) ---
+      let ysdk = null;
+      let yPayments = null;
+
+      function processYandexPurchase(purchase) {
+        const productId = purchase?.productID || purchase?.product?.id;
+        const pack = SHOP_ITEMS.find(i => i.id === productId);
+        if (pack && pack.grantChips) {
+          state.playerBalance += pack.grantChips;
+          stats.purchases += 1;
+          saveState();
+          render();
+          showToast(`Зачислено +$${pack.grantChips.toLocaleString('ru-RU')} (${pack.name})`);
+        }
+        if (yPayments && purchase?.purchaseToken) {
+          yPayments.consumePurchase(purchase.purchaseToken).catch(() => {});
+        }
+      }
+
+      function initYandexSDK() {
+        if (typeof window.YaGames !== 'undefined' && typeof window.YaGames.init === 'function') {
+          window.YaGames.init().then(sdk => {
+            ysdk = sdk;
+            if (ysdk.features && ysdk.features.LoadingAPI) {
+              ysdk.features.LoadingAPI.ready();
+            }
+            if (typeof ysdk.getPayments === 'function') {
+              ysdk.getPayments({ signed: false }).then(payments => {
+                yPayments = payments;
+                // Update catalog prices from Yandex Console if configured
+                if (typeof yPayments.getCatalog === 'function') {
+                  yPayments.getCatalog().then(products => {
+                    products.forEach(prod => {
+                      const item = SHOP_ITEMS.find(i => i.id === prod.id);
+                      if (item && prod.price) item.priceLabel = prod.price;
+                    });
+                  }).catch(() => {});
+                }
+                // Consume any unprocessed purchases on startup
+                if (typeof yPayments.getPurchases === 'function') {
+                  yPayments.getPurchases().then(purchases => {
+                    purchases.forEach(p => processYandexPurchase(p));
+                  }).catch(() => {});
+                }
+              }).catch(() => {});
+            }
+          }).catch(() => {});
+        }
+      }
+      function ysdkGameplayStart() {
+        try { ysdk?.features?.GameplayAPI?.start(); } catch (_) {}
+      }
+      function ysdkGameplayStop() {
+        try { ysdk?.features?.GameplayAPI?.stop(); } catch (_) {}
+      }
+      function getPlayerRating() {
+        return Math.max(500, 1000 + stats.wins * 25 + Math.floor(stats.net / 25));
+      }
+      function syncYandexLeaderboard() {
+        try {
+          if (ysdk && typeof ysdk.getLeaderboards === 'function') {
+            ysdk.getLeaderboards().then(lb => {
+              lb.setLeaderboardScore('blackjack_rating', getPlayerRating()).catch(() => {});
+            }).catch(() => {});
+          }
+        } catch (_) {}
+      }
+
+      // --- Rewarded Ad Logic (+$5,000) ---
+      let adInterval = null;
+      let adTimeLeft = 5;
+      let adReady = false;
+
+      function stopAdTimer() {
+        if (adInterval) { clearInterval(adInterval); adInterval = null; }
+      }
+
+      function openRewardedAd() {
+        if (ysdk && ysdk.adv && typeof ysdk.adv.showRewardedVideo === 'function') {
+          const prevSound = soundEnabled;
+          soundEnabled = false;
+          ysdkGameplayStop();
+          ysdk.adv.showRewardedVideo({
+            callbacks: {
+              onOpen: () => {},
+              onRewarded: () => {
+                state.playerBalance += 5000;
+                saveState();
+                showToast('Начислено +$5,000 за просмотр рекламы!');
+                render();
+              },
+              onClose: () => {
+                soundEnabled = prevSound;
+                ysdkGameplayStart();
+              },
+              onError: () => {
+                soundEnabled = prevSound;
+                ysdkGameplayStart();
+                showToast('Реклама временно недоступна');
+              }
+            }
+          });
+          return;
+        }
+        if (vkReady && window.vkBridge) {
+          const prevSound = soundEnabled;
+          soundEnabled = false;
+          window.vkBridge.send('VKWebAppShowNativeAds', { ad_format: 'reward' })
+            .then(data => {
+              soundEnabled = prevSound;
+              if (data && data.result) {
+                state.playerBalance += 5000;
+                saveState();
+                showToast('Начислено +$5,000 за просмотр рекламы!');
+                render();
+              } else {
+                showToast('Реклама не досмотрена или недоступна');
+              }
+            })
+            .catch(() => {
+              soundEnabled = prevSound;
+              showToast('Реклама временно недоступна');
+            });
+          return;
+        }
+        if (window.AndroidAds && typeof window.AndroidAds.showRewarded === 'function') {
+          window.AndroidAds.showRewarded();
+        }
+        stopAdTimer();
+        adTimeLeft = 5;
+        adReady = false;
+        const fill = document.getElementById('adProgressFill');
+        const txt = document.getElementById('adCountdownText');
+        const claimBtn = document.getElementById('btnClaimAdReward');
+
+        fill.style.transition = 'none';
+        fill.style.width = '0%';
+        void fill.offsetWidth;
+        fill.style.transition = 'width 0.9s linear';
+
+        txt.textContent = `Осталось: ${adTimeLeft} сек`;
+        claimBtn.disabled = true;
+        claimBtn.textContent = 'Подождите окончания рекламы...';
+        openModal('modalAd');
+
+        adInterval = setInterval(() => {
+          adTimeLeft -= 1;
+          const pct = Math.min(100, ((5 - adTimeLeft) / 5) * 100);
+          fill.style.width = `${pct}%`;
+          if (adTimeLeft > 0) {
+            txt.textContent = `Осталось: ${adTimeLeft} сек`;
+          } else {
+            stopAdTimer();
+            adReady = true;
+            txt.textContent = '✅ Просмотр засчитан! Награда готова';
+            claimBtn.disabled = false;
+            claimBtn.textContent = '🎁 Забрать +$5,000';
+          }
+        }, 1000);
+      }
+
+      function claimAdReward() {
+        if (!adReady) return;
+        adReady = false;
+        state.playerBalance += 5000;
+        sfx.bj();
+        saveState();
+        closeModal('modalAd');
+        showToast('Начислено +$5,000 за просмотр рекламы!');
+        render();
+      }
+
+      // --- Payment Gateway Adapter (Sandbox + Android Billing Bridge) ---
+      let activePayPack = null;
+      let activePayMethod = 'card';
+      let isPayProcessing = false;
+
+      const PaymentGateway = {
+        async process(pack, method) {
+          if (vkReady && window.vkBridge) {
+            try {
+              const data = await window.vkBridge.send('VKWebAppShowOrderBox', {
+                type: 'item',
+                item: pack.id
+              });
+              if (data && data.success) {
+                return {
+                  ok: true,
+                  txId: data.order_id ? String(data.order_id) : 'VK-OK',
+                  amount: pack.priceLabel,
+                  chips: pack.grantChips
+                };
+              }
+              return { ok: false, error: 'Покупка отменена' };
+            } catch (err) {
+              return { ok: false, error: 'Покупка отменена или недоступна' };
+            }
+          }
+          if ((yPayments && typeof yPayments.purchase === 'function') || (vkReady && window.vkBridge)) {
+            try {
+              const purchase = await yPayments.purchase({ id: pack.id });
+              if (purchase?.purchaseToken) {
+                await yPayments.consumePurchase(purchase.purchaseToken).catch(() => {});
+              }
+              return {
+                ok: true,
+                txId: purchase?.purchaseToken ? purchase.purchaseToken.slice(0, 10).toUpperCase() : 'YSDK-OK',
+                amount: pack.priceLabel,
+                chips: pack.grantChips
+              };
+            } catch (err) {
+              return { ok: false, error: 'Покупка отменена или недоступна' };
+            }
+          }
+          if (method === 'gplay' && window.AndroidBilling && typeof window.AndroidBilling.purchase === 'function') {
+            window.AndroidBilling.purchase(pack.id);
+          }
+          await new Promise(r => setTimeout(r, 1100));
+          return {
+            ok: true,
+            txId: 'TX-' + Math.random().toString(36).slice(2, 8).toUpperCase(),
+            amount: pack.priceLabel,
+            chips: pack.grantChips
+          };
+        }
+      };
+
+      function openPaymentCheckout(pack) {
+        if (yPayments && typeof yPayments.purchase === 'function') {
+          closeModal('modalShop');
+          PaymentGateway.process(pack, 'yandex').then(res => {
+            if (res.ok) {
+              state.playerBalance += res.chips;
+              stats.purchases += 1;
+              sfx.bj();
+              saveState();
+              render();
+              showToast(`Оплата прошла (${res.txId}): +$${res.chips.toLocaleString('ru-RU')}`);
+            } else {
+              showToast(res.error || 'Покупка отменена');
+            }
+          });
+          return;
+        }
+        activePayPack = pack;
+        isPayProcessing = false;
+        document.getElementById('paySummary').innerHTML = `
+          <div>
+            <div style="font-weight:700;font-size:0.95rem;">${pack.icon} ${pack.name}</div>
+            <div style="font-size:0.78rem;color:var(--text-muted);">+$${pack.grantChips.toLocaleString('ru-RU')} игровых фишек</div>
+          </div>
+          <div style="font-size:1.15rem;font-weight:800;color:var(--gold);">${pack.priceLabel}</div>
+        `;
+        renderPaymentBody();
+        openModal('modalPayment');
+      }
+
+      function renderPaymentBody(receipt = null) {
+        const body = document.getElementById('payBody');
+        if (receipt) {
+          body.innerHTML = `
+            <div class="pay-receipt">
+              <div style="font-size:1.6rem;">✅</div>
+              <div style="font-weight:800;font-size:1rem;color:#86efac;">Оплата прошла успешно!</div>
+              <div style="font-size:0.82rem;color:#e2e8f0;">Чек <strong>${receipt.txId}</strong> • ${receipt.amount}</div>
+              <div style="font-size:0.88rem;color:var(--gold);font-weight:700;">Зачислено +$${receipt.chips.toLocaleString('ru-RU')} фишек</div>
+            </div>
+            <button class="btn-action btn-primary" data-close="modalPayment" id="btnPayDone" type="button">Вернуться к игре</button>
+          `;
+          document.getElementById('btnPayDone').addEventListener('click', () => closeModal('modalPayment'));
+          return;
+        }
+
+        if (activePayMethod === 'card') {
+          body.innerHTML = `
+            <div class="pay-field">
+              <label for="payCardNum">Номер карты</label>
+              <input id="payCardNum" type="text" maxlength="19" placeholder="2200 7007 0000 1234" />
+            </div>
+            <div class="pay-row">
+              <div class="pay-field">
+                <label for="payCardExp">Срок (ММ/ГГ)</label>
+                <input id="payCardExp" type="text" maxlength="5" placeholder="12/28" />
+              </div>
+              <div class="pay-field">
+                <label for="payCardCvc">CVC / CVV</label>
+                <input id="payCardCvc" type="password" maxlength="3" placeholder="123" />
+              </div>
+            </div>
+            <button class="btn-action btn-secondary" id="btnFillTestCard" type="button">Заполнить тестовой картой</button>
+            <button class="btn-action btn-gold" id="btnConfirmPay" type="button" ${isPayProcessing ? 'disabled' : ''}>
+              ${isPayProcessing ? 'Обработка платежа...' : `Оплатить ${activePayPack.priceLabel}`}
+            </button>
+          `;
+          document.getElementById('btnFillTestCard').addEventListener('click', () => {
+            document.getElementById('payCardNum').value = '2200 7007 0000 4242';
+            document.getElementById('payCardExp').value = '12/29';
+            document.getElementById('payCardCvc').value = '777';
+          });
+        } else if (activePayMethod === 'sbp') {
+          body.innerHTML = `
+            <div style="text-align:center;padding:10px;background:rgba(255,255,255,0.04);border-radius:10px;font-size:0.84rem;color:#cbd5e1;">
+              ⚡ Оплата по СБП (QR-код / приложение банка)<br/>
+              <span style="color:var(--text-muted);font-size:0.76rem;">Тестовое подтверждение транзакции для ${activePayPack.priceLabel}</span>
+            </div>
+            <button class="btn-action btn-gold" id="btnConfirmPay" type="button" ${isPayProcessing ? 'disabled' : ''}>
+              ${isPayProcessing ? 'Проверка перевода СБП...' : `Подтвердить оплату ${activePayPack.priceLabel}`}
+            </button>
+          `;
+        } else {
+          body.innerHTML = `
+            <div style="text-align:center;padding:10px;background:rgba(255,255,255,0.04);border-radius:10px;font-size:0.84rem;color:#cbd5e1;">
+              ▶ Google Play Billing<br/>
+              <span style="color:var(--text-muted);font-size:0.76rem;">В APK вызывает AndroidBilling, в браузере выполняет тестовую покупку</span>
+            </div>
+            <button class="btn-action btn-primary" id="btnConfirmPay" type="button" ${isPayProcessing ? 'disabled' : ''}>
+              ${isPayProcessing ? 'Связь с Google Play...' : `Купить за ${activePayPack.priceLabel}`}
+            </button>
+          `;
+        }
+
+        const confirmBtn = document.getElementById('btnConfirmPay');
+        if (confirmBtn) {
+          confirmBtn.addEventListener('click', async () => {
+            if (isPayProcessing || !activePayPack) return;
+            if (activePayMethod === 'card') {
+              const num = (document.getElementById('payCardNum')?.value || '').replace(/\s+/g, '');
+              if (num.length < 12) {
+                showToast('Введите номер карты или нажмите «Заполнить тестовой картой»');
+                return;
+              }
+            }
+            isPayProcessing = true;
+            renderPaymentBody();
+            const receipt = await PaymentGateway.process(activePayPack, activePayMethod);
+            isPayProcessing = false;
+            if (receipt.ok) {
+              state.playerBalance += receipt.chips;
+              stats.purchases += 1;
+              sfx.bj();
+              saveState();
+              render();
+              renderPaymentBody(receipt);
+              showToast(`Чек ${receipt.txId}: +$${receipt.chips.toLocaleString('ru-RU')}`);
+            } else {
+              renderPaymentBody();
+              showToast(receipt.error || 'Ошибка оплаты');
+            }
+          });
+        }
+      }
+
+      // --- Shop Logic ---
+      function renderShop() {
+        const grid = document.getElementById('shopGrid');
+        const items = SHOP_ITEMS.filter(i => i.cat === activeShopTab);
+        grid.innerHTML = items.map(item => {
+          let preview = `<div class="shop-preview" style="background:rgba(255,255,255,0.08);font-size:1.3rem;">${item.icon || '✨'}</div>`;
+          if (item.avatarKey) preview = `<div class="shop-preview">${AVATARS[item.avatarKey]}</div>`;
+          else if (item.themeClass !== undefined) {
+            preview = `<div class="shop-preview" style="background:${item.previewColor || '#145a3a'};"></div>`;
+          } else if (item.cardBackClass !== undefined) {
+            preview = `<div class="shop-preview" style="background:${item.previewColor || '#1d4ed8'};color:#fff;font-weight:800;">♠</div>`;
+          }
+          const rarityHtml = item.rarityLabel ? `<span class="rarity-tag rarity-${item.rarity}">${item.rarityLabel}</span>` : '';
+
+          let actionBtn = '';
+          if (item.cat === 'chips') {
+            if (item.isAdReward) {
+              actionBtn = `<button class="btn-action btn-primary" data-buy="${item.id}" type="button">📺 Смотреть (+$5,000)</button>`;
+            } else {
+              actionBtn = `<button class="btn-action btn-gold" data-buy="${item.id}" type="button">Купить за ${item.priceLabel}</button>`;
+            }
+          } else if (item.cat === 'perks') {
+            const rem = inventory.perks[item.perkKey] || 0;
+            actionBtn = `<button class="btn-action btn-purple" data-buy="${item.id}" type="button">Купить за $${item.price}${rem > 0 ? ` (акт: ${rem})` : ''}</button>`;
+          } else {
+            const owned = inventory.unlocked.includes(item.id);
+            const isEquipped =
+              (item.avatarKey && inventory.equippedAvatar === item.avatarKey) ||
+              (item.themeClass !== undefined && inventory.equippedTheme === item.themeClass) ||
+              (item.cardBackClass !== undefined && inventory.equippedCardBack === item.cardBackClass);
+
+            if (isEquipped) {
+              actionBtn = `<button class="btn-action btn-secondary" disabled type="button">✓ Выбрано</button>`;
+            } else if (owned) {
+              actionBtn = `<button class="btn-action btn-primary" data-equip="${item.id}" type="button">Выбрать</button>`;
+            } else {
+              actionBtn = `<button class="btn-action btn-gold" data-buy="${item.id}" type="button">Купить за $${item.price}</button>`;
+            }
+          }
+
+          return `
+            <div class="shop-item">
+              <div class="shop-item-head">
+                ${preview}
+                <div>
+                  <div class="shop-item-title">${item.name}${rarityHtml}</div>
+                  <div class="shop-item-desc">${item.desc}</div>
+                </div>
+              </div>
+              ${actionBtn}
+            </div>
+          `;
+        }).join('');
+      }
+
+      function handleShopAction(buyId, equipId) {
+        if (buyId) {
+          const item = SHOP_ITEMS.find(i => i.id === buyId);
+          if (!item) return;
+          if (item.cat === 'chips') {
+            if (item.isAdReward) {
+              closeModal('modalShop');
+              openRewardedAd();
+              return;
+            }
+            openPaymentCheckout(item);
+            return;
+          } else {
+            if (state.playerBalance < item.price) {
+              sfx.lose();
+              showToast(`Недостаточно фишек! Нужно $${item.price}`);
+              return;
+            }
+            state.playerBalance -= item.price;
+            stats.purchases += 1;
+            sfx.win();
+            if (item.cat === 'perks') {
+              inventory.perks[item.perkKey] = (inventory.perks[item.perkKey] || 0) + item.charges;
+              showToast(`Активирован буст: ${item.name}`);
+            } else {
+              if (!inventory.unlocked.includes(item.id)) inventory.unlocked.push(item.id);
+              equipItem(item);
+              showToast(`Куплено и применено: ${item.name}`);
+            }
+          }
+          saveState();
+          renderShop();
+          render();
+        } else if (equipId) {
+          const item = SHOP_ITEMS.find(i => i.id === equipId);
+          if (!item) return;
+          equipItem(item);
+          sfx.chip();
+          saveState();
+          renderShop();
+          render();
+        }
+      }
+
+      function equipItem(item) {
+        if (item.avatarKey) inventory.equippedAvatar = item.avatarKey;
+        if (item.themeClass !== undefined) inventory.equippedTheme = item.themeClass;
+        if (item.cardBackClass !== undefined) inventory.equippedCardBack = item.cardBackClass;
+        applyCosmetics();
+      }
+
+
+
+      function disconnectWS() {
+        if (wsConn) {
+          try { wsConn.close(); } catch (_) {}
+          wsConn = null;
+        }
+        wsRoomState = null;
+      }
+
+      function sendWS(payload) {
+        if (wsConn && wsConn.readyState === 1) {
+          wsConn.send(JSON.stringify(payload));
+        }
+      }
+
+      function connectWS(url, roomId) {
+        disconnectWS();
+        if (!url || (!url.startsWith('wss://') && !url.startsWith('ws://'))) {
+          showToast('Укажите корректный адрес сервера (wss://...)');
+          return;
+        }
+        wsServerUrl = url.trim();
+        saveState();
+        showToast('Подключение к серверу...');
+        try {
+          wsConn = new WebSocket(wsServerUrl);
+        } catch (err) {
+          showToast('Не удалось открыть WebSocket-соединение');
+          return;
+        }
+
+        wsConn.onopen = () => {
+          clearTimers();
+          gameMode = 'ws_online';
+          sendWS({
+            type: 'join',
+            roomId: roomId || 'rookie',
+            clientId: wsClientId,
+            launchParams: window.location.search || '',
+            name: vkUserName || 'Игрок',
+            avatarKey: inventory.equippedAvatar || 'player_default'
+          });
+          closeModal('modalOnline');
+          showToast('Подключено к онлайн-серверу!');
+        };
+
+        wsConn.onmessage = ev => {
+          let msg;
+          try { msg = JSON.parse(ev.data); } catch { return; }
+          if (msg.type === 'error') {
+            showToast(msg.message || 'Ошибка сервера');
+          } else if (msg.type === 'room_state') {
+            wsRoomState = msg;
+            applyWSState(msg);
+          }
+        };
+
+        wsConn.onerror = () => {
+          showToast('Ошибка подключения к серверу');
+        };
+
+        wsConn.onclose = () => {
+          if (gameMode === 'ws_online') {
+            gameMode = 'offline';
+            wsRoomState = null;
+            initBots();
+            state.phase = 'betting';
+            showToast('Соединение с сервером закрыто');
+            render();
+            startBetTimer();
+          }
+        };
+      }
+
+      function applyWSState(rs) {
+        state.phase = rs.phase === 'playerTurn'
+          ? (rs.activePlayerId === wsClientId ? 'playerTurn' : 'botsTurn')
+          : rs.phase;
+        state.banner = rs.banner;
+        state.dealerRevealed = rs.dealerRevealed;
+        state.dealerHand = rs.dealerHand.map(c => c.hidden ? { rank: '?', suit: '?', color: 'black', hidden: true } : c);
+        chatMessages = rs.chat || [];
+
+        const me = rs.players.find(p => p.id === wsClientId);
+        if (me) {
+          state.playerBalance = me.balance;
+          state.currentBet = me.bet;
+          state.playerHands = me.cards.length ? [{
+            cards: me.cards,
+            bet: me.bet,
+            doubled: me.doubled,
+            done: false,
+            outcome: me.outcome,
+            outcomeLabel: me.outcomeLabel,
+            ownerIdx: 0
+          }] : [];
+        } else {
+          state.playerHands = [];
+        }
+
+        state.bots = rs.players
+          .filter(p => p.id !== wsClientId)
+          .map((p, idx) => ({
+            id: p.id,
+            name: p.name,
+            style: 'Онлайн',
+            avatarKey: p.avatarKey || 'av_agent',
+            bank: p.balance,
+            cards: p.cards || [],
+            bet: p.bet || 0,
+            outcome: p.outcome,
+            thought: p.outcomeLabel || (rs.activePlayerId === p.id ? 'Ходит...' : 'В игре')
+          }));
+
+        if (rs.activePlayerId && rs.activePlayerId !== wsClientId) {
+          state.activeBotIdx = state.bots.findIndex(b => b.id === rs.activePlayerId);
+        } else {
+          state.activeBotIdx = -1;
+        }
+
+        betTimeLeft = rs.timeLeft;
+        turnTimeLeft = rs.timeLeft;
+        render();
+      }
+
+      function pushChat(author, text) {
+        chatMessages.push({ author, text });
+        if (chatMessages.length > 12) chatMessages.shift();
+        renderChat();
+        updateBetTimerUI();
+      }
+
+      function renderChat() {
+        const bar = document.getElementById('uiChatBar');
+        bar.classList.toggle('visible', gameMode === 'online' || gameMode === 'ws_online');
+        const chatEl = document.getElementById('uiChatMessages');
+        chatEl.innerHTML = chatMessages
+          .map(m => `<span class="chat-msg"><strong>${m.author}:</strong> ${m.text}</span>`)
+          .join('');
+        chatEl.scrollTop = chatEl.scrollHeight;
+      }
+
+      function renderOnlineModal() {
+        const body = document.getElementById('onlineTabBody');
+        if (activeOnlineTab === 'rooms') {
+          body.innerHTML = `
+            <div style="background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.3);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;">
+              <div style="font-size:0.78rem;font-weight:700;color:#7dd3fc;">🔌 Реальный мультиплеер (WebSocket-сервер)</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <input id="wsServerUrlInput" type="text" value="${wsServerUrl}" placeholder="wss://your-server.onrender.com" style="flex:1;min-width:170px;background:#1e293b;border:1px solid rgba(255,255,255,0.2);border-radius:8px;color:#fff;padding:6px 10px;font-size:0.82rem;" />
+                <input id="wsRoomIdInput" type="text" value="vip" placeholder="Комната" style="width:90px;background:#1e293b;border:1px solid rgba(255,255,255,0.2);border-radius:8px;color:#fff;padding:6px 10px;font-size:0.82rem;" />
+                <button class="btn-action btn-primary" id="btnConnectWs" type="button" style="padding:6px 12px;font-size:0.8rem;">Подключить</button>
+              </div>
+            </div>
+            <div style="font-size:0.75rem;color:var(--text-muted);line-height:1.35;">
+              Или выберите встроенный демо-зал без сервера:
+            </div>
+            ${gameMode !== 'offline' ? `<button class="btn-action btn-secondary" id="btnBackOffline" type="button">🤖 Вернуться в обычный офлайн с ботами</button>` : ''}
+            ${ONLINE_ROOMS.map(r => `
+              <div class="lobby-card">
+                <div>
+                  <div style="font-weight:700;font-size:0.92rem;">${r.name}</div>
+                  <div style="font-size:0.75rem;color:var(--text-muted);">${r.desc} • Игроков: ${r.players.length}/4</div>
+                </div>
+                <button class="btn-action btn-primary" data-join-room="${r.id}" type="button">Войти</button>
+              </div>
+            `).join('')}
+          `;
+        } else if (activeOnlineTab === 'local') {
+          body.innerHTML = `
+            <div style="font-size:0.8rem;color:var(--text-muted);line-height:1.4;">
+              Играйте вдвоём, втроём или вчетвером за одним устройством! У каждого игрока свой баланс и ходы по очереди.
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn-action btn-gold" data-local-count="2" type="button">👥 2 игрока</button>
+              <button class="btn-action btn-gold" data-local-count="3" type="button">👥 3 игрока</button>
+              <button class="btn-action btn-gold" data-local-count="4" type="button">👥 4 игрока</button>
+            </div>
+          `;
+        } else {
+          const entries = [
+            {
+              name: vkUserName,
+              avatarKey: inventory.equippedAvatar || 'player_default',
+              rating: getPlayerRating(),
+              bank: state.playerBalance,
+              wins: stats.wins,
+              me: true
+            },
+            ...BOT_PROFILES.map(bp => {
+              const live = state.bots.find(b => b.id === bp.id);
+              const bank = live ? live.bank : bp.bank;
+              const wins = live ? (live.wins || 0) : 0;
+              return {
+                name: bp.name,
+                avatarKey: bp.avatarKey,
+                rating: 1000 + wins * 25 + Math.floor((bank - 1000) / 25),
+                bank,
+                wins
+              };
+            }),
+            ...ONLINE_ROOMS.flatMap(r => r.players).map(op => {
+              const live = state.bots.find(b => b.id === op.id);
+              const bank = live ? live.bank : op.bank;
+              const wins = live ? (live.wins || 0) : 0;
+              const baseRating = parseInt(op.style.replace(/\D/g, ''), 10) || 1200;
+              return {
+                name: op.name,
+                avatarKey: op.avatarKey,
+                rating: baseRating + wins * 20 + Math.floor((bank - op.bank) / 40),
+                bank,
+                wins
+              };
+            })
+          ].sort((a, b) => b.rating - a.rating || b.bank - a.bank);
+
+          body.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span style="font-size:0.75rem;color:var(--text-muted);">Рейтинг обновляется в реальном времени по вашим победам и балансу.</span>
+              <button class="btn-action btn-primary" id="btnVkLeaderboard" type="button" style="padding:6px 12px;font-size:0.78rem;">🏆 Лидерборд ВКонтакте</button>
+            </div>
+            <div id="lbRowsContainer" style="display:flex;flex-direction:column;gap:6px;">
+              ${entries.slice(0, 10).map((r, i) => `
+                <div class="leader-row ${r.me ? 'me' : ''}">
+                  <span style="display:flex;align-items:center;gap:8px;">
+                    <strong>#${i + 1}</strong>
+                    <span style="width:24px;height:24px;border-radius:50%;overflow:hidden;display:inline-grid;place-items:center;">${AVATARS[r.avatarKey] || AVATARS.player_default}</span>
+                    <span>${r.name}</span>
+                  </span>
+                  <span>★ ${r.rating} • <strong style="color:var(--gold);">$${r.bank.toLocaleString('ru-RU')}</strong></span>
+                </div>
+              `).join('')}
+            </div>
+          `;
+
+          if (ysdk && typeof ysdk.getLeaderboards === 'function') {
+            ysdk.getLeaderboards().then(lb => lb.getLeaderboardEntries('blackjack_rating', { quantityTop: 10, includeUser: true }))
+              .then(res => {
+                const container = document.getElementById('lbRowsContainer');
+                if (!container || !res?.entries?.length) return;
+                container.innerHTML = res.entries.map(e => `
+                  <div class="leader-row ${e.player.uniqueID === res.userRank?.toString() ? 'me' : ''}">
+                    <span><strong>#${e.rank}</strong> ${e.player.publicName || 'Игрок'}</span>
+                    <span>★ <strong style="color:var(--gold);">${e.score}</strong></span>
+                  </div>
+                `).join('');
+              }).catch(() => {});
+          }
+        }
+      }
+
+      // --- Rendering ---
+      function renderCard(card, hidden = false) {
+        const enterCls = card.isNew ? ' card-enter' : '';
+        if (hidden || card.hidden) return `<div class="card back${enterCls}" aria-label="Скрытая карта"></div>`;
+        return `
+          <div class="card ${card.color}${enterCls}" aria-label="${card.rank}${card.suit}">
+            <div class="card-corner"><span>${card.rank}</span><span>${card.suit}</span></div>
+            <div class="card-center">${card.suit}</div>
+            <div class="card-corner bottom"><span>${card.rank}</span><span>${card.suit}</span></div>
+          </div>
+        `;
+      }
+
+      function render() {
+        const modeBtn = document.getElementById('btnOnline');
+        if (gameMode === 'ws_online' && wsRoomState) modeBtn.textContent = `🌐 ${wsRoomState.roomName}`;
+        else if (gameMode === 'online' && activeOnlineRoom) modeBtn.textContent = `🌐 ${activeOnlineRoom.name}`;
+        else if (gameMode === 'local_mp') modeBtn.textContent = `👥 ${localHumans.length} игрока`;
+        else modeBtn.textContent = '🌐 Режим: Офлайн';
+
+        if (gameMode === 'local_mp') {
+          const curLp = localHumans[activeLocalIdx] || localHumans[0];
+          document.getElementById('uiBalance').textContent = `$${curLp.balance}`;
+          document.getElementById('uiCurrentBet').textContent = `$${curLp.bet}`;
+        } else {
+          document.getElementById('uiBalance').textContent = `$${state.playerBalance}`;
+          document.getElementById('uiCurrentBet').textContent = `$${state.currentBet}`;
+        }
+        renderChat();
+        document.getElementById('uiShoeCount').textContent = state.shoe.length;
+        document.getElementById('uiBanner').textContent = state.banner;
+
+        // Perks badge
+        const perksEl = document.getElementById('uiPerksBadge');
+        let perksHtml = '';
+        if (inventory.perks.cashback > 0) perksHtml += `<span class="perk-chip">🛡️ Кэшбэк 15% (${inventory.perks.cashback})</span>`;
+        if (inventory.perks.winBoost > 0) perksHtml += `<span class="perk-chip">⚡ Бонус +15% (${inventory.perks.winBoost})</span>`;
+        perksEl.innerHTML = perksHtml;
+
+        // Dealer
+        document.getElementById('uiDealerCards').innerHTML = state.dealerHand
+          .map((c, idx) => renderCard(c, idx === 1 && !state.dealerRevealed))
+          .join('');
+
+        const dealerScoreEl = document.getElementById('uiDealerScore');
+        dealerScoreEl.className = 'score-badge';
+        if (state.dealerHand.length === 0) dealerScoreEl.textContent = '0';
+        else {
+          dealerScoreEl.textContent = formatScore(state.dealerHand, !state.dealerRevealed);
+          if (state.dealerRevealed) {
+            const dInfo = evalHand(state.dealerHand);
+            if (dInfo.isBlackjack) dealerScoreEl.classList.add('bj');
+            else if (dInfo.isBust) dealerScoreEl.classList.add('bust');
+          }
+        }
+
+        // Seats
+        const seatsEl = document.getElementById('uiSeatsGrid');
+        let seatsHtml = '';
+
+        state.bots.forEach((bot, idx) => {
+          const isTurn = state.phase === 'botsTurn' && state.activeBotIdx === idx;
+          const info = evalHand(bot.cards);
+          const scoreCls = info.isBlackjack ? 'bj' : info.isBust ? 'bust' : '';
+          seatsHtml += `
+            <div class="seat ${isTurn ? 'active-turn' : ''}">
+              <div class="seat-header">
+                <div class="seat-identity">
+                  <div class="avatar-ring">${AVATARS[bot.avatarKey]}</div>
+                  <div class="seat-name-wrap">
+                    <div class="seat-name">${bot.name}</div>
+                    <span class="bot-tag">${bot.style} ${bot.ping ? `<span class="ping-tag"><span class="ping-dot"></span>${bot.ping}ms</span>` : ''}</span>
+                  </div>
+                </div>
+                <div class="seat-bank">$${bot.bank}</div>
+              </div>
+              <div class="hands-container">
+                <div class="hand-box">
+                  <div class="cards-row">${bot.cards.map(c => renderCard(c)).join('')}</div>
+                  <div class="hand-meta">
+                    ${bot.bet > 0 ? `<span class="bet-chip-tag">$${bot.bet}</span>` : ''}
+                    ${bot.cards.length ? `<span class="score-badge ${scoreCls}">${formatScore(bot.cards)}</span>` : ''}
+                  </div>
+                </div>
+              </div>
+              ${bot.outcome
+                ? `<div class="outcome-pill outcome-${bot.outcome}">${bot.thought}</div>`
+                : `<div class="bot-thought">${bot.thought || 'Ожидание'}</div>`}
+            </div>
+          `;
+        });
+
+        const isPlayerTurn = state.phase === 'playerTurn';
+        if (gameMode === 'local_mp') {
+          localHumans.forEach((lh, lhIdx) => {
+            const myHands = state.playerHands.map((h, idx) => ({ h, idx })).filter(x => x.h.ownerIdx === lhIdx);
+            const myTurn = (isPlayerTurn && state.playerHands[state.activePlayerHandIdx]?.ownerIdx === lhIdx) || (state.phase === 'betting' && activeLocalIdx === lhIdx);
+            let handsHtml = '';
+            if (myHands.length === 0) {
+              handsHtml = `<div class="hand-box"><div class="cards-row"></div><div class="hand-meta"><span class="bet-chip-tag">Ставка: $${lh.bet}</span></div></div>`;
+            } else {
+              handsHtml = myHands.map(({ h, idx }) => {
+                const info = evalHand(h.cards);
+                const scoreCls = info.isBlackjack ? 'bj' : info.isBust ? 'bust' : '';
+                const activeCls = isPlayerTurn && idx === state.activePlayerHandIdx ? 'active-hand' : '';
+                return `<div class="hand-box ${activeCls}"><div class="cards-row">${h.cards.map(c => renderCard(c)).join('')}</div><div class="hand-meta"><span class="bet-chip-tag">$${h.bet}${h.doubled ? ' (×2)' : ''}</span><span class="score-badge ${scoreCls}">${formatScore(h.cards)}</span></div>${h.outcome ? `<div class="outcome-pill outcome-${h.outcome}">${h.outcomeLabel}</div>` : ''}</div>`;
+              }).join('');
+            }
+            seatsHtml += `
+              <div class="seat player-seat ${myTurn ? 'active-turn' : ''}">
+                <div class="seat-header">
+                  <div class="seat-identity">
+                    <div class="avatar-ring">${AVATARS[lh.avatarKey] || AVATARS.player_default}</div>
+                    <div class="seat-name-wrap"><div class="seat-name">${lh.name}</div><span class="bot-tag" style="color:#fde047;">Игрок ${lhIdx + 1}</span></div>
+                  </div>
+                  <div class="seat-bank">$${lh.balance}</div>
+                </div>
+                <div class="hands-container">${handsHtml}</div>
+              </div>
+            `;
+          });
+        } else {
+          let playerHandsHtml = '';
+          if (state.playerHands.length === 0) {
+            playerHandsHtml = `
+              <div class="hand-box">
+                <div class="cards-row"></div>
+                <div class="hand-meta">
+                  ${state.currentBet > 0 ? `<span class="bet-chip-tag">Ставка: $${state.currentBet}</span>` : '<span style="color:var(--text-muted);font-size:0.78rem;">Нет ставки</span>'}
+                </div>
+              </div>
+            `;
+          } else {
+            playerHandsHtml = state.playerHands.map((h, hIdx) => {
+              const info = evalHand(h.cards);
+              const scoreCls = info.isBlackjack ? 'bj' : info.isBust ? 'bust' : '';
+              const activeCls = isPlayerTurn && hIdx === state.activePlayerHandIdx ? 'active-hand' : '';
+              return `
+                <div class="hand-box ${activeCls}">
+                  <div class="cards-row">${h.cards.map(c => renderCard(c)).join('')}</div>
+                  <div class="hand-meta">
+                    <span class="bet-chip-tag">$${h.bet}${h.doubled ? ' (×2)' : ''}</span>
+                    <span class="score-badge ${scoreCls}">${formatScore(h.cards)}</span>
+                  </div>
+                  ${h.outcome ? `<div class="outcome-pill outcome-${h.outcome}">${h.outcomeLabel}</div>` : ''}
+                </div>
+              `;
+            }).join('');
+          }
+
+          seatsHtml += `
+            <div class="seat player-seat ${isPlayerTurn ? 'active-turn' : ''}">
+              <div class="seat-header">
+                <div class="seat-identity">
+                  <div class="avatar-ring" id="playerAvatarBtn" title="Нажмите, чтобы сменить аватар в Магазине">${AVATARS[inventory.equippedAvatar] || AVATARS.player_default}</div>
+                  <div class="seat-name-wrap">
+                    <div class="seat-name">Вы ${gameMode === 'online' ? '<span class="ping-tag"><span class="ping-dot"></span>14ms</span>' : ''}</div>
+                    <span class="bot-tag" style="color:#fde047;">Игрок</span>
+                  </div>
+                </div>
+                <div class="seat-bank">$${state.playerBalance}</div>
+              </div>
+              <div class="hands-container">${playerHandsHtml}</div>
+            </div>
+          `;
+        }
+        seatsEl.innerHTML = seatsHtml;
+        state.dealerHand.forEach(c => { c.isNew = false; });
+        state.bots.forEach(b => b.cards.forEach(c => { c.isNew = false; }));
+        state.playerHands.forEach(h => h.cards.forEach(c => { c.isNew = false; }));
+
+        const avBtn = document.getElementById('playerAvatarBtn');
+        if (avBtn) {
+          avBtn.addEventListener('click', () => {
+            activeShopTab = 'avatars';
+            document.querySelectorAll('.shop-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === 'avatars'));
+            renderShop();
+            openModal('modalShop');
+          });
+        }
+
+        // Controls
+        const isBetting = state.phase === 'betting';
+        const isIns = state.phase === 'insurance';
+        const isPayout = state.phase === 'payout';
+
+        const bettorTabs = document.getElementById('uiBettorTabs');
+        if (gameMode === 'local_mp' && isBetting) {
+          bettorTabs.classList.add('visible');
+          bettorTabs.innerHTML = '<span>Ставка для:</span>' + localHumans.map((lh, i) =>
+            `<button class="bettor-tab ${i === activeLocalIdx ? 'active' : ''}" data-bettor="${i}" type="button">${lh.name} ($${lh.bet})</button>`
+          ).join('');
+        } else {
+          bettorTabs.classList.remove('visible');
+        }
+
+        const activeBal = gameMode === 'local_mp' ? localHumans[activeLocalIdx].balance : state.playerBalance;
+        const activeBet = gameMode === 'local_mp' ? localHumans[activeLocalIdx].bet : state.currentBet;
+
+        document.querySelectorAll('.chip-btn').forEach(btn => {
+          const val = parseInt(btn.dataset.chip, 10);
+          btn.disabled = !isBetting || activeBal < val;
+        });
+
+        document.getElementById('btnHalfBet').disabled = !isBetting || activeBet < 2;
+        document.getElementById('btnDoubleBet').disabled = !isBetting || activeBet <= 0 || activeBal <= 0;
+        document.getElementById('customBetInput').disabled = !isBetting;
+        document.getElementById('btnCustomBet').disabled = !isBetting;
+
+        document.getElementById('btnRebet').disabled = !isBetting || (activeBal + activeBet <= 0);
+        document.getElementById('btnClearBet').disabled = !isBetting || activeBet === 0;
+        document.getElementById('btnAllIn').disabled = !isBetting || activeBal <= 0;
+        document.getElementById('btnTopUp').style.display = (isBetting && gameMode !== 'local_mp' && state.playerBalance < 1 && state.currentBet === 0) ? 'inline-block' : 'none';
+
+        const isLocalSeq = isBetting && gameMode === 'local_mp' && activeLocalIdx < localHumans.length - 1;
+        document.getElementById('btnNextBettor').style.display = isLocalSeq ? 'inline-block' : 'none';
+        document.getElementById('btnDeal').style.display = (isBetting && !isLocalSeq) ? 'inline-block' : 'none';
+        document.getElementById('btnDeal').disabled = !isBetting || (gameMode === 'local_mp' ? localHumans.every(h => h.bet <= 0) : state.currentBet <= 0);
+
+        document.getElementById('btnInsureYes').style.display = isIns ? 'inline-block' : 'none';
+        document.getElementById('btnInsureNo').style.display = isIns ? 'inline-block' : 'none';
+
+        const curHand = state.playerHands[state.activePlayerHandIdx];
+        const turnBal = (curHand && gameMode === 'local_mp') ? localHumans[curHand.ownerIdx].balance : state.playerBalance;
+        const canDouble = isPlayerTurn && curHand && curHand.cards.length === 2 && turnBal >= curHand.bet;
+        const canSplit = isPlayerTurn && curHand && state.playerHands.length < 6 && curHand.cards.length === 2 &&
+          cardPoint(curHand.cards[0].rank) === cardPoint(curHand.cards[1].rank) && turnBal >= curHand.bet;
+
+        document.getElementById('btnHit').style.display = isPlayerTurn ? 'inline-block' : 'none';
+        document.getElementById('btnStand').style.display = isPlayerTurn ? 'inline-block' : 'none';
+        document.getElementById('btnDouble').style.display = isPlayerTurn ? 'inline-block' : 'none';
+        document.getElementById('btnDouble').disabled = !canDouble;
+        document.getElementById('btnSplit').style.display = isPlayerTurn ? 'inline-block' : 'none';
+        document.getElementById('btnSplit').disabled = !canSplit;
+        document.getElementById('btnNewRound').style.display = isPayout ? 'inline-block' : 'none';
+
+
+      }
+
+      // --- Events ---
+      document.querySelectorAll('.chip-btn').forEach(btn => {
+        btn.addEventListener('click', () => addChip(parseInt(btn.dataset.chip, 10)));
+      });
+      document.getElementById('btnHalfBet').addEventListener('click', halfBet);
+      document.getElementById('btnDoubleBet').addEventListener('click', doubleBet);
+      document.getElementById('btnCustomBet').addEventListener('click', applyCustomBet);
+      document.getElementById('customBetInput').addEventListener('keydown', e => {
+        if (e.key === 'Enter') applyCustomBet();
+      });
+
+      document.getElementById('btnClearBet').addEventListener('click', clearBet);
+      document.getElementById('btnRebet').addEventListener('click', rebet);
+      document.getElementById('btnAllIn').addEventListener('click', allIn);
+      document.getElementById('btnTopUp').addEventListener('click', topUpBalance);
+      document.getElementById('btnNextBettor').addEventListener('click', () => advanceLocalBettor(false));
+      document.getElementById('btnDeal').addEventListener('click', () => startRound(false));
+      document.getElementById('btnHit').addEventListener('click', playerHit);
+      document.getElementById('btnStand').addEventListener('click', playerStand);
+      document.getElementById('btnDouble').addEventListener('click', playerDouble);
+      document.getElementById('btnSplit').addEventListener('click', playerSplit);
+      document.getElementById('btnInsureYes').addEventListener('click', () => resolveInsurance(true));
+      document.getElementById('btnInsureNo').addEventListener('click', () => resolveInsurance(false));
+      document.getElementById('btnNewRound').addEventListener('click', prepareNextRound);
+
+      const btnSound = document.getElementById('btnSound');
+      btnSound.addEventListener('click', () => {
+        soundEnabled = !soundEnabled;
+        btnSound.classList.toggle('active', soundEnabled);
+        btnSound.textContent = soundEnabled ? '🔊 Звук' : '🔇 Без звука';
+      });
+
+
+
+      function openModal(id) { document.getElementById(id).classList.add('open'); }
+      function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+      document.querySelectorAll('[data-close]').forEach(btn => {
+        btn.addEventListener('click', () => closeModal(btn.dataset.close));
+      });
+      document.querySelectorAll('.modal-backdrop').forEach(bg => {
+        bg.addEventListener('click', e => { if (e.target === bg) bg.classList.remove('open'); });
+      });
+
+      // Shop Events
+      document.getElementById('btnWatchAd').addEventListener('click', openRewardedAd);
+      document.getElementById('btnClaimAdReward').addEventListener('click', claimAdReward);
+      document.getElementById('btnCloseAd').addEventListener('click', () => {
+        stopAdTimer();
+        closeModal('modalAd');
+      });
+
+      document.getElementById('payMethodTabs').addEventListener('click', e => {
+        const tab = e.target.closest('.shop-tab');
+        if (!tab || isPayProcessing) return;
+        activePayMethod = tab.dataset.pmethod;
+        document.querySelectorAll('#payMethodTabs .shop-tab').forEach(t => t.classList.toggle('active', t === tab));
+        renderPaymentBody();
+      });
+
+      document.getElementById('btnShop').addEventListener('click', () => {
+        renderShop();
+        openModal('modalShop');
+      });
+      document.getElementById('shopTabs').addEventListener('click', e => {
+        const tab = e.target.closest('.shop-tab');
+        if (!tab) return;
+        activeShopTab = tab.dataset.tab;
+        document.querySelectorAll('.shop-tab').forEach(t => t.classList.toggle('active', t === tab));
+        renderShop();
+      });
+      document.getElementById('shopGrid').addEventListener('click', e => {
+        const buyBtn = e.target.closest('[data-buy]');
+        const eqBtn = e.target.closest('[data-equip]');
+        if (buyBtn) handleShopAction(buyBtn.dataset.buy, null);
+        else if (eqBtn) handleShopAction(null, eqBtn.dataset.equip);
+      });
+
+      document.getElementById('btnRules').addEventListener('click', () => openModal('modalRules'));
+      document.getElementById('btnSettings').addEventListener('click', () => {
+        document.getElementById('optBots').value = String(settings.botCount);
+        document.getElementById('optDecks').value = String(settings.decks);
+        document.getElementById('optSoft17').value = settings.soft17;
+        document.getElementById('optSpeed').value = settings.speed;
+        openModal('modalSettings');
+      });
+
+      document.getElementById('btnSaveSettings').addEventListener('click', () => {
+        const newBots = parseInt(document.getElementById('optBots').value, 10);
+        const newDecks = parseInt(document.getElementById('optDecks').value, 10);
+        const decksChanged = newDecks !== settings.decks;
+        settings.botCount = newBots;
+        settings.decks = newDecks;
+        settings.soft17 = document.getElementById('optSoft17').value;
+        settings.speed = document.getElementById('optSpeed').value;
+        if (decksChanged) buildShoe();
+        if (state.phase === 'betting') initBots();
+        saveState();
+        closeModal('modalSettings');
+        render();
+      });
+
+      document.getElementById('btnStats').addEventListener('click', () => {
+        document.getElementById('stHands').textContent = stats.hands;
+        document.getElementById('stWins').textContent = stats.wins;
+        document.getElementById('stBJ').textContent = stats.blackjacks;
+        document.getElementById('stNet').textContent = (stats.net >= 0 ? '+$' : '-$') + Math.abs(stats.net);
+        document.getElementById('stPurchases').textContent = stats.purchases;
+        openModal('modalStats');
+      });
+
+      document.getElementById('btnResetStats').addEventListener('click', () => {
+        stats = { hands: 0, wins: 0, blackjacks: 0, net: 0, totalWagered: 0, totalReturned: 0, purchases: 0 };
+        state.playerBalance = 1000;
+        if (state.phase === 'betting') state.currentBet = 0;
+        saveState();
+        closeModal('modalStats');
+        render();
+      });
+
+      document.addEventListener('keydown', e => {
+        if (document.querySelector('.modal-backdrop.open') || document.activeElement.tagName === 'INPUT') return;
+        const k = e.key.toLowerCase();
+        if (k === 'h') playerHit();
+        else if (k === 's') playerStand();
+        else if (k === 'd') playerDouble();
+        else if (k === 'p') playerSplit();
+        else if (e.code === 'Space') {
+          e.preventDefault();
+          if (state.phase === 'betting' && state.currentBet > 0) startRound();
+          else if (state.phase === 'payout') prepareNextRound();
+        }
+      });
+
+
+      document.getElementById('btnOnline').addEventListener('click', () => {
+        renderOnlineModal();
+        openModal('modalOnline');
+      });
+
+      document.getElementById('onlineTabs').addEventListener('click', e => {
+        const tab = e.target.closest('.shop-tab');
+        if (!tab) return;
+        activeOnlineTab = tab.dataset.otab;
+        document.querySelectorAll('#onlineTabs .shop-tab').forEach(t => t.classList.toggle('active', t === tab));
+        renderOnlineModal();
+      });
+
+      document.getElementById('onlineTabBody').addEventListener('click', e => {
+        const joinBtn = e.target.closest('[data-join-room]');
+        const localBtn = e.target.closest('[data-local-count]');
+        const vkLbBtn = e.target.closest('#btnVkLeaderboard');
+        if (vkLbBtn) { openVKLeaderboard(); return; }
+        const backBtn = e.target.closest('#btnBackOffline');
+
+        const wsBtn = e.target.closest('#btnConnectWs');
+        if (wsBtn) {
+          const url = document.getElementById('wsServerUrlInput')?.value || '';
+          const rId = document.getElementById('wsRoomIdInput')?.value || 'rookie';
+          connectWS(url, rId);
+          return;
+        }
+        if (backBtn) {
+          disconnectWS();
+          clearTimers();
+          gameMode = 'offline';
+          activeOnlineRoom = null;
+          state.phase = 'betting';
+          state.dealerHand = [];
+          state.playerHands = [];
+          initBots();
+          closeModal('modalOnline');
+          showToast('Вы вернулись в офлайн-режим с ботами');
+          render();
+          startBetTimer();
+        } else if (joinBtn) {
+          const room = ONLINE_ROOMS.find(r => r.id === joinBtn.dataset.joinRoom);
+          if (!room) return;
+          clearTimers();
+          gameMode = 'online';
+          activeOnlineRoom = room;
+          state.phase = 'betting';
+          state.dealerHand = [];
+          state.playerHands = [];
+          chatMessages = [{ author: 'Система', text: `Вы вошли в «${room.name}»` }];
+          initBots();
+          closeModal('modalOnline');
+          showToast(`Подключено: ${room.name}`);
+          render();
+          startBetTimer();
+        } else if (localBtn) {
+          const cnt = parseInt(localBtn.dataset.localCount, 10);
+          const avs = ['player_default', 'av_agent', 'av_queen', 'av_cyber'];
+          clearTimers();
+          gameMode = 'local_mp';
+          activeOnlineRoom = null;
+          localHumans = Array.from({ length: cnt }, (_, i) => ({
+            name: `Игрок ${i + 1}`, balance: 1000, bet: 0, hands: [], avatarKey: avs[i]
+          }));
+          activeLocalIdx = 0;
+          state.phase = 'betting';
+          state.dealerHand = [];
+          state.playerHands = [];
+          initBots();
+          closeModal('modalOnline');
+          showToast(`Режим на ${cnt} игроков активирован!`);
+          render();
+          startBetTimer();
+        }
+      });
+
+      function sendCustomChat() {
+        const inp = document.getElementById('uiChatInput');
+        if (!inp) return;
+        const txt = inp.value.trim();
+        if (!txt) return;
+        inp.value = '';
+        if (gameMode === 'ws_online') { sendWS({ type: 'chat', text: txt }); sfx.chip(); return; }
+        pushChat(vkUserName || 'Вы', txt);
+        sfx.chip();
+      }
+
+      document.getElementById('btnSendChat').addEventListener('click', sendCustomChat);
+      document.getElementById('uiChatInput').addEventListener('keydown', e => {
+        if (e.key === 'Enter') sendCustomChat();
+      });
+
+      document.getElementById('uiChatActions').addEventListener('click', e => {
+        const btn = e.target.closest('[data-chat]');
+        if (!btn) return;
+        if (gameMode === 'ws_online') { sendWS({ type: 'chat', text: btn.dataset.chat }); sfx.chip(); return; }
+        pushChat(vkUserName || 'Вы', btn.dataset.chat);
+        sfx.chip();
+      });
+
+      document.getElementById('uiBettorTabs').addEventListener('click', e => {
+        const tab = e.target.closest('[data-bettor]');
+        if (!tab) return;
+        activeLocalIdx = parseInt(tab.dataset.bettor, 10);
+        render();
+      });
+
+      // --- Init ---
+      loadState();
+      applyCosmetics();
+      document.getElementById('uiDealerAvatar').innerHTML = AVATARS.dealer_croupier;
+      buildShoe();
+      initBots();
+      render();
+      startBetTimer();
+      initYandexSDK();
+      initVKBridge();
+    })();
+  </script>
+</body>
+</html>
